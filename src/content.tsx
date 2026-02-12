@@ -120,7 +120,7 @@ async function createReadableView() {
   container.id = "readable-container";
   container.style.position = "fixed";
   container.style.inset = "0";
-  container.style.zIndex = "9999";
+  container.style.zIndex = "9999999";
   container.style.overflow = "auto";
   container.style.padding = "0";
   container.style.margin = "0";
