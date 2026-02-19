@@ -14,6 +14,10 @@ let isTransitioning = false;
 // memory leak from orphaned subscriptions and internal state.
 let reactRoot: Root | null = null;
 
+// Tracks the <style> element injected into the main document to reset the
+// <html> font-size while the overlay is active. See createReadableView().
+let htmlFontSizeReset: HTMLStyleElement | null = null;
+
 // Use browser namespace for Firefox compatibility
 declare const browser: typeof chrome;
 const browserAPI = typeof browser !== "undefined" ? browser : chrome;
@@ -27,10 +31,11 @@ browserAPI.runtime.onMessage.addListener((message: { action: string }) => {
     if (isReadableViewOpen) {
       closeReadableView();
       isReadableViewOpen = false;
-      browserAPI.runtime.sendMessage({ action: "exitReaderMode" }).catch(
-        (err: unknown) =>
+      browserAPI.runtime
+        .sendMessage({ action: "exitReaderMode" })
+        .catch((err: unknown) =>
           console.warn("Failed to send exitReaderMode:", err),
-      );
+        );
     } else {
       isReadableViewOpen = true;
       isTransitioning = true;
@@ -114,6 +119,15 @@ function loadStylesheet(shadowRoot: ShadowRoot, href: string): Promise<void> {
 }
 
 async function createReadableView() {
+  // Ensure rem units inside the shadow DOM resolve against the browser's
+  // default font size, not a custom value the host page may have set on
+  // <html> (e.g. font-size: 62.5%). Shadow DOM does not create a new
+  // root for rem calculations — they always reference the document root.
+  htmlFontSizeReset = document.createElement("style");
+  htmlFontSizeReset.id = "readable-html-font-reset";
+  htmlFontSizeReset.textContent = `html { font-size: initial !important; }`;
+  document.head.appendChild(htmlFontSizeReset);
+
   // Create the outer container and shadow DOM first, so we can show a
   // loading indicator while the stylesheet loads and Readability parses.
   const container = document.createElement("div");
@@ -170,10 +184,11 @@ async function createReadableView() {
     const onClose = () => {
       closeReadableView();
       isReadableViewOpen = false;
-      browserAPI.runtime.sendMessage({ action: "exitReaderMode" }).catch(
-        (err: unknown) =>
+      browserAPI.runtime
+        .sendMessage({ action: "exitReaderMode" })
+        .catch((err: unknown) =>
           console.warn("Failed to send exitReaderMode:", err),
-      );
+        );
     };
 
     // Navigate in-place while asking the background script to re-activate
@@ -240,6 +255,10 @@ async function createReadableView() {
   } catch (error) {
     console.error("Error creating readable view:", error);
     isReadableViewOpen = false;
+    if (htmlFontSizeReset) {
+      htmlFontSizeReset.remove();
+      htmlFontSizeReset = null;
+    }
     container.remove();
   }
 }
@@ -263,6 +282,11 @@ function closeReadableView() {
   if (reactRoot) {
     reactRoot.unmount();
     reactRoot = null;
+  }
+
+  if (htmlFontSizeReset) {
+    htmlFontSizeReset.remove();
+    htmlFontSizeReset = null;
   }
 
   const container = document.getElementById("readable-container");
