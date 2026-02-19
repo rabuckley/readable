@@ -452,13 +452,13 @@ const ReadableContent: FC<ReadableContentProps> = ({
       role="dialog"
       aria-modal={true}
       aria-label="Readable article view"
-      className="bg-oat-50 text-foreground min-h-screen dark:bg-neutral-900"
+      className="text-foreground min-h-screen bg-taupe-50 dark:bg-neutral-900"
     >
       {/* Vertical sidebar controls */}
       <TooltipProvider delayDuration={200}>
         <nav
           aria-label="Reading settings"
-          className="border-border fixed top-0 left-0 z-10000 flex h-full w-12 flex-col items-center justify-center gap-1.5 border-r bg-white backdrop-blur-sm dark:bg-neutral-800/90"
+          className="border-border fixed top-0 left-0 z-10000 flex h-full w-12 flex-col items-center justify-center gap-1.5 border-r bg-white backdrop-blur-sm dark:bg-neutral-800"
         >
           {/* Font size controls */}
           <Tooltip>
@@ -566,7 +566,7 @@ const ReadableContent: FC<ReadableContentProps> = ({
         }}
       >
         <div
-          className="prose prose-neutral dark:prose-invert prose-blockquote:not-italic prose-headings:font-semibold prose-headings:font-sans prose-lead:text-neutral-900 dark:prose-lead:text-neutral-300 prose-pre:bg-white prose-pre:text-neutral-800 dark:prose-pre:text-neutral-300 dark:prose-pre:bg-neutral-800 prose-code:font-medium prose-code:font-mono col-span-1 col-start-2 my-12 max-w-none font-serif"
+          className="prose prose-code:before:content-none prose-code:after:content-none prose-neutral dark:prose-invert prose-blockquote:not-italic prose-headings:font-semibold prose-headings:font-sans prose-lead:text-neutral-900 dark:prose-lead:text-neutral-300 prose-pre:bg-white prose-pre:text-neutral-800 dark:prose-pre:text-neutral-300 dark:prose-pre:bg-neutral-800 prose-code:font-medium prose-code:font-mono col-span-1 col-start-2 my-12 max-w-none font-serif"
           style={{ fontSize: FONT_SIZE_VALUES[settings.fontSize] }}
         >
           <h1>{title}</h1>
