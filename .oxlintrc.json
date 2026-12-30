@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react", "jsx-a11y"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "options": {
+    "typeAware": true,
+    "reportUnusedDisableDirectives": "error"
+  },
+  "env": {
+    "browser": true,
+    "webextensions": true
+  },
+  // Vendored from shadcn/ui; fixes would be lost when components are regenerated.
+  "ignorePatterns": ["src/components/ui/**", "src/hooks/use-mobile.ts"],
+  "rules": {
+    // Oxlint files these under "pedantic", which is otherwise off.
+    "react/rules-of-hooks": "error",
+    "typescript/no-misused-promises": "error",
+
+    // Not needed with the automatic JSX runtime.
+    "react/react-in-jsx-scope": "off",
+    // Effects that return a cleanup function on only some paths are idiomatic.
+    "typescript/consistent-return": "off",
+    // DOM APIs (getRootNode, event targets, cloneNode) are typed too loosely to avoid these.
+    "typescript/no-unsafe-type-assertion": "off",
+    // Synchronous work is deliberately overlapped with async loads in Promise.all.
+    "typescript/await-thenable": ["error", { "allowMixedPromiseArrays": true }]
+  }
+}

@@ -103,15 +103,15 @@ function loadStylesheet(shadowRoot: ShadowRoot, href: string): Promise<void> {
       resolve();
     }, STYLESHEET_TIMEOUT_MS);
 
-    link.onload = () => {
+    link.addEventListener("load", () => {
       clearTimeout(timer);
       resolve();
-    };
-    link.onerror = () => {
+    });
+    link.addEventListener("error", () => {
       clearTimeout(timer);
       console.error(`Failed to load stylesheet: ${href}`);
       resolve();
-    };
+    });
 
     shadowRoot.appendChild(link);
   });

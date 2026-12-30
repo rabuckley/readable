@@ -44,7 +44,7 @@ function removePendingTab(tabId: number): void {
 }
 
 // Hydrate immediately on every service worker startup.
-hydratePendingTabs();
+void hydratePendingTabs();
 
 // Retry Logic
 //
@@ -181,7 +181,7 @@ browserAPI.tabs.onUpdated.addListener((tabId, changeInfo) => {
     // back/forward navigations also re-activate reader mode. The tab is
     // only removed when the user explicitly exits (close button, Escape,
     // or icon toggle).
-    sendMakeReadableWithRetry(tabId);
+    void sendMakeReadableWithRetry(tabId);
   }
 });
 

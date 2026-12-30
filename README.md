@@ -43,6 +43,9 @@ pnpm install
 # Run development server
 pnpm run dev
 
+# Lint (add :fix to apply automatic fixes)
+pnpm run lint
+
 # Build the extension
 pnpm run build:ext
 

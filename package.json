@@ -9,6 +9,8 @@
     "build": "tsc && vite build && pnpm run build:css",
     "build:css": "tailwindcss -i ./src/index.css -o ./dist/assets/content.css",
     "build:ext": "pnpm run build && web-ext build --source-dir=dist --artifacts-dir=extension",
+    "lint": "oxlint",
+    "lint:fix": "oxlint --fix",
     "start": "web-ext run --source-dir=dist"
   },
   "author": "",
@@ -53,10 +55,12 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
+    "oxlint": "^1.100.0",
     "postcss": "^8.5.35",
     "prettier": "^3.10.3",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4.3.5",
+    "tsrs": "^7.1.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "web-ext": "^10.10.0"

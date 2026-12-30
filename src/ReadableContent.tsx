@@ -382,7 +382,7 @@ const ReadableContent: FC<ReadableContentProps> = ({
 
   // Persist settings whenever they change.
   useEffect(() => {
-    saveSettings(settings);
+    void saveSettings(settings);
   }, [settings]);
 
   // Syntax highlighting: pre-process the content HTML so highlighted
@@ -425,6 +425,8 @@ const ReadableContent: FC<ReadableContentProps> = ({
     return (
       <div
         ref={containerRef}
+        // A native <dialog> would bring its own focus and Escape handling, which useFocusTrap owns.
+        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="dialog"
         aria-modal={true}
         aria-label="Readable article view"
@@ -449,6 +451,8 @@ const ReadableContent: FC<ReadableContentProps> = ({
   return (
     <div
       ref={containerRef}
+      // A native <dialog> would bring its own focus and Escape handling, which useFocusTrap owns.
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="dialog"
       aria-modal={true}
       aria-label="Readable article view"
@@ -581,6 +585,8 @@ const ReadableContent: FC<ReadableContentProps> = ({
               {readingTime > 0 && <span>{readingTime} min read</span>}
             </div>
           )}
+          {/* Delegates clicks from the article's links, which are natively keyboard-accessible. */}
+          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
           <div
             onClick={handleArticleClick}
             onAuxClick={handleArticleClick}
