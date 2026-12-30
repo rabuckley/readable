@@ -3,11 +3,12 @@
   "version": "1.0.0",
   "description": "A browser extension that extracts the contents of a page and displays it in a common readable format.",
   "type": "module",
+  "packageManager": "pnpm@12.30.1",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build && npm run build:css",
+    "build": "tsc && vite build && pnpm run build:css",
     "build:css": "tailwindcss -i ./src/index.css -o ./dist/assets/content.css",
-    "build:ext": "npm run build && web-ext build --source-dir=dist --artifacts-dir=extension",
+    "build:ext": "pnpm run build && web-ext build --source-dir=dist --artifacts-dir=extension",
     "start": "web-ext run --source-dir=dist"
   },
   "author": "",

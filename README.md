@@ -38,21 +38,21 @@ Readable runs entirely in your browser. When activated:
 
 ```bash
 # Install dependencies
-npm install
+pnpm install
 
 # Run development server
-npm run dev
+pnpm run dev
 
 # Build the extension
-npm run build:ext
+pnpm run build:ext
 
 # Run in Firefox for testing
-npm run start
+pnpm run start
 ```
 
 ## Installation
 
-1. Build the extension: `npm run build:ext`
+1. Build the extension: `pnpm run build:ext`
 2. Load in your browser:
    - **Chrome/Edge**: Go to `chrome://extensions/`, enable Developer mode, click "Load unpacked", select the `dist` folder
    - **Firefox**: Go to `about:debugging#/runtime/this-firefox`, click "Load Temporary Add-on", select any file in the `dist` folder
