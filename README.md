@@ -46,6 +46,10 @@ pnpm run dev
 # Lint (add :fix to apply automatic fixes)
 pnpm run lint
 
+# Build the extension and test it in Chromium
+pnpm exec playwright install --no-shell chromium # once, and after upgrading Playwright
+pnpm test
+
 # Build the extension
 pnpm run build:ext
 

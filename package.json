@@ -11,6 +11,7 @@
     "build:ext": "pnpm run build && web-ext build --source-dir=dist --artifacts-dir=extension",
     "lint": "oxlint",
     "lint:fix": "oxlint --fix",
+    "test": "pnpm run build && playwright test",
     "start": "web-ext run --source-dir=dist"
   },
   "author": "",
@@ -48,11 +49,13 @@
   },
   "keywords": [],
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@tailwindcss/cli": "^4.3.5",
     "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/typography": "^0.5.20",
     "@types/chrome": "^0.3.10",
     "@types/dompurify": "^3.2.0",
+    "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.4.0",
