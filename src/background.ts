@@ -1,50 +1,27 @@
 // Use browser namespace for Firefox compatibility
 const browserAPI = typeof browser !== "undefined" ? browser : chrome;
 
-// Persistence for Pending Reader-Mode Tabs
+// Tracked Tabs
 //
-// MV3 service workers can be killed after ~30s of inactivity. An in-memory
-// Set would lose all tracked tabs. We use chrome.storage.session as the
-// source of truth and keep an in-memory Set as a write-through cache so
-// the high-frequency onUpdated listener can check synchronously.
+// Tabs that should reopen the reader after each navigation. MV3 service workers
+// can be killed after ~30s of inactivity, so this lives in session storage with
+// no in-memory copy to fall out of step. Each tab has its own key so that
+// updating one never rewrites the others.
 
-const STORAGE_KEY = "pendingReaderModeTabs";
-const pendingReaderModeTabs = new Set<number>();
+const trackingKey = (tabId: number) => `readerTab:${tabId}`;
 
-/** Restore the in-memory cache from session storage on every SW startup. */
-async function hydratePendingTabs(): Promise<void> {
-  try {
-    const result = await browserAPI.storage.session.get(STORAGE_KEY);
-    const stored = (result[STORAGE_KEY] as number[] | undefined) ?? [];
-    for (const id of stored) {
-      pendingReaderModeTabs.add(id);
-    }
-  } catch (err) {
-    console.warn("Failed to hydrate pendingReaderModeTabs:", err);
-  }
+function trackTab(tabId: number): Promise<void> {
+  return browserAPI.storage.session.set({ [trackingKey(tabId)]: true });
 }
 
-/** Fire-and-forget write of the current set to session storage. */
-function persistPendingTabs(): void {
-  browserAPI.storage.session
-    .set({ [STORAGE_KEY]: [...pendingReaderModeTabs] })
-    .catch((err: unknown) =>
-      console.warn("Failed to persist pendingReaderModeTabs:", err),
-    );
+function untrackTab(tabId: number): Promise<void> {
+  return browserAPI.storage.session.remove(trackingKey(tabId));
 }
 
-function addPendingTab(tabId: number): void {
-  pendingReaderModeTabs.add(tabId);
-  persistPendingTabs();
+async function isTracked(tabId: number): Promise<boolean> {
+  const key = trackingKey(tabId);
+  return key in (await browserAPI.storage.session.get(key));
 }
-
-function removePendingTab(tabId: number): void {
-  pendingReaderModeTabs.delete(tabId);
-  persistPendingTabs();
-}
-
-// Hydrate immediately on every service worker startup.
-void hydratePendingTabs();
 
 // Reader Injection
 //
@@ -90,13 +67,9 @@ async function sendToReader(
 browserAPI.action.onClicked.addListener((tab) => {
   if (!tab.id) return;
 
-  // If the tab is being tracked for persistent reader mode, the user is
-  // toggling it off via the icon — stop tracking before sending the
-  // toggle message so future navigations stay in normal mode.
-  if (pendingReaderModeTabs.has(tab.id)) {
-    removePendingTab(tab.id);
-  }
-
+  // If the tab is tracked, the user is toggling reader mode off via the icon,
+  // so future navigations should stay in normal mode.
+  void untrackTab(tab.id);
   void sendToReader(tab.id, "toggleReader");
 });
 
@@ -112,11 +85,13 @@ browserAPI.runtime.onMessage.addListener(
         const tabId = sender.tab?.id;
         if (tabId === undefined) break;
 
-        addPendingTab(tabId);
-        browserAPI.tabs.update(tabId, { url: message.url }).catch((err) => {
-          console.warn("Failed to navigate tab:", err);
-          removePendingTab(tabId);
-        });
+        const { url } = message;
+        trackTab(tabId)
+          .then(() => browserAPI.tabs.update(tabId, { url }))
+          .catch((err: unknown) => {
+            console.warn("Failed to navigate tab:", err);
+            return untrackTab(tabId);
+          });
         break;
       }
 
@@ -127,9 +102,7 @@ browserAPI.runtime.onMessage.addListener(
         browserAPI.tabs
           .create({ url: message.url })
           .then((newTab) => {
-            if (newTab.id !== undefined) {
-              addPendingTab(newTab.id);
-            }
+            if (newTab.id !== undefined) return trackTab(newTab.id);
           })
           .catch((err: unknown) =>
             console.warn("Failed to open new tab in reader mode:", err),
@@ -142,9 +115,7 @@ browserAPI.runtime.onMessage.addListener(
       // navigations don't re-activate.
       case "exitReaderMode": {
         const tabId = sender.tab?.id;
-        if (tabId !== undefined) {
-          removePendingTab(tabId);
-        }
+        if (tabId !== undefined) void untrackTab(tabId);
         break;
       }
     }
@@ -153,20 +124,20 @@ browserAPI.runtime.onMessage.addListener(
 
 // Tab Lifecycle
 
-// When a pending tab finishes loading, re-activate reader mode. "complete" can
-// fire again for the same document (pushState, hash changes, back/forward cache
-// restores), so this must open rather than toggle.
+// Intentionally keep tracking the tab so that back/forward navigations also
+// re-activate reader mode. Tracking only stops when the user explicitly exits
+// (close button, Escape, or icon toggle).
+async function reopenIfTracked(tabId: number): Promise<void> {
+  if (await isTracked(tabId)) await sendToReader(tabId, "openReader");
+}
+
+// "complete" can fire again for the same document (pushState, hash changes,
+// back/forward cache restores), so this must open rather than toggle.
 browserAPI.tabs.onUpdated.addListener((tabId, changeInfo) => {
-  if (changeInfo.status === "complete" && pendingReaderModeTabs.has(tabId)) {
-    // Intentionally keep the tab in pendingReaderModeTabs so that
-    // back/forward navigations also re-activate reader mode. The tab is
-    // only removed when the user explicitly exits (close button, Escape,
-    // or icon toggle).
-    void sendToReader(tabId, "openReader");
-  }
+  if (changeInfo.status === "complete") void reopenIfTracked(tabId);
 });
 
 // Clean up tracking when a tab is closed.
 browserAPI.tabs.onRemoved.addListener((tabId) => {
-  removePendingTab(tabId);
+  void untrackTab(tabId);
 });
