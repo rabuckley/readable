@@ -5,9 +5,10 @@ import ReadableContent from "./ReadableContent";
 import ErrorBoundary from "./ErrorBoundary";
 import { loadSettings } from "./settings";
 
-// Track whether the readable view is currently open, and whether a
-// transition (open or close) is in progress to guard against rapid clicks.
-let isReadableViewOpen = false;
+// The dialog holding the readable view while it is open.
+let readerDialog: HTMLDialogElement | null = null;
+
+// Whether the view is still loading, to guard against rapid clicks.
 let isTransitioning = false;
 
 // Hold a reference to the React root so we can unmount on close, avoiding a
@@ -31,25 +32,18 @@ browserAPI.runtime.onMessage.addListener((message: { action: string }) => {
   // Ignore messages while a transition is already in progress.
   if (isTransitioning) return;
 
-  if (!isReadableViewOpen) {
-    isReadableViewOpen = true;
+  if (!readerDialog) {
     isTransitioning = true;
     createReadableView()
       .catch((err) => {
         console.error("Failed to create readable view:", err);
-        isReadableViewOpen = false;
+        removeReadableView();
       })
       .finally(() => {
         isTransitioning = false;
       });
   } else if (isToggle) {
-    closeReadableView();
-    isReadableViewOpen = false;
-    browserAPI.runtime
-      .sendMessage({ action: "exitReaderMode" })
-      .catch((err: unknown) =>
-        console.warn("Failed to send exitReaderMode:", err),
-      );
+    readerDialog.close();
   }
 });
 
@@ -138,24 +132,42 @@ async function createReadableView() {
   // loading indicator while the stylesheet loads and Readability parses.
   const container = document.createElement("div");
   container.id = "readable-container";
-  container.style.position = "fixed";
-  container.style.inset = "0";
-  container.style.zIndex = "9999999";
-  container.style.overflow = "auto";
-  container.style.padding = "0";
-  container.style.margin = "0";
-  container.style.fontFamily = "sans-serif";
-  // Intentionally no backgroundColor here — the React component handles
-  // both light and dark backgrounds via Tailwind classes.
 
-  document.body.appendChild(container);
+  // Attach to <html> because some pages replace the contents of <body>.
+  document.documentElement.appendChild(container);
 
   const shadowRoot = container.attachShadow({ mode: "open" });
 
-  // Inject a :host reset so the shadow DOM starts from a clean slate.
+  // Inject a :host reset so the shadow DOM starts from a clean slate. It is
+  // !important because the page's own rules for the host would otherwise win,
+  // and hiding the host would hide the dialog.
   const hostReset = document.createElement("style");
-  hostReset.textContent = `:host { all: initial; }`;
+  hostReset.textContent = `:host { all: initial !important; display: contents !important; }`;
   shadowRoot.appendChild(hostReset);
+
+  // A modal dialog is drawn above everything already on the page, whatever its
+  // z-index, and makes the page behind it inert.
+  const dialog = document.createElement("dialog");
+  dialog.ariaLabel = "Readable article view";
+  // Intentionally no background color here — the React component handles
+  // both light and dark backgrounds via Tailwind classes.
+  dialog.style.cssText =
+    "width:100%;height:100%;max-width:none;max-height:none;" +
+    "margin:0;padding:0;border:none;outline:none;background:none;" +
+    "overflow:auto;overscroll-behavior:contain;font-family:sans-serif;";
+  shadowRoot.appendChild(dialog);
+  readerDialog = dialog;
+
+  // The browser can close the dialog itself, so clean up here rather than
+  // wherever we call close().
+  dialog.addEventListener("close", () => {
+    removeReadableView();
+    browserAPI.runtime
+      .sendMessage({ action: "exitReaderMode" })
+      .catch((err: unknown) =>
+        console.warn("Failed to send exitReaderMode:", err),
+      );
+  });
 
   // Show a plain-DOM loading indicator before the stylesheet loads or
   // React mounts. This is intentionally not a React component — it
@@ -171,7 +183,11 @@ async function createReadableView() {
     loadingEl.style.color = "#d4d4d4";
     loadingEl.style.background = "#171717";
   }
-  shadowRoot.appendChild(loadingEl);
+  dialog.appendChild(loadingEl);
+
+  // Opening before there is anything to focus puts focus on the dialog itself.
+  // Focusing its first button would show that button's tooltip.
+  dialog.showModal();
 
   try {
     // Start stylesheet loading, settings loading, and article parsing in
@@ -184,18 +200,13 @@ async function createReadableView() {
       parseArticle(),
     ]);
 
+    // The user may have closed the reader while it was loading.
+    if (!dialog.open) return;
+
     // Remove loading indicator now that we're ready to render.
     loadingEl.remove();
 
-    const onClose = () => {
-      closeReadableView();
-      isReadableViewOpen = false;
-      browserAPI.runtime
-        .sendMessage({ action: "exitReaderMode" })
-        .catch((err: unknown) =>
-          console.warn("Failed to send exitReaderMode:", err),
-        );
-    };
+    const onClose = () => dialog.close();
 
     // Navigate in-place while asking the background script to re-activate
     // reader mode once the new page has loaded. We don't tear down the
@@ -222,7 +233,7 @@ async function createReadableView() {
     };
 
     const appContainer = document.createElement("div");
-    shadowRoot.appendChild(appContainer);
+    dialog.appendChild(appContainer);
     reactRoot = createRoot(appContainer);
 
     if (!article) {
@@ -260,12 +271,7 @@ async function createReadableView() {
     );
   } catch (error) {
     console.error("Error creating readable view:", error);
-    isReadableViewOpen = false;
-    if (htmlFontSizeReset) {
-      htmlFontSizeReset.remove();
-      htmlFontSizeReset = null;
-    }
-    container.remove();
+    removeReadableView();
   }
 }
 
@@ -281,10 +287,13 @@ function parseArticle() {
 }
 
 /**
- * Closes the readable view by unmounting React and removing the container
- * (which also removes the shadow DOM and all its contents).
+ * Unmounts React and removes the container (which also removes the shadow DOM
+ * and all its contents). To close the view, close the dialog instead, which
+ * also returns focus to the page.
  */
-function closeReadableView() {
+function removeReadableView() {
+  readerDialog = null;
+
   if (reactRoot) {
     reactRoot.unmount();
     reactRoot = null;

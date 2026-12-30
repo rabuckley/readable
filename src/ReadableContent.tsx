@@ -85,7 +85,7 @@ const WIDTH_VALUES: Record<ReadableSettings["width"], string> = {
   wide: "60rem",
 };
 
-// Focus Trap
+// Keyboard Shortcuts
 
 interface ReadableContentProps {
   title: string;
@@ -100,38 +100,16 @@ interface ReadableContentProps {
 }
 
 /**
- * Trap focus within `containerRef` and close on Escape. Also handles
- * Ctrl/Cmd +/- font size shortcuts. Implemented inline rather than in a
- * separate file — there's only one consumer, and the project favors
- * avoiding premature abstraction.
+ * Handle Ctrl/Cmd +/- font size shortcuts, and close on Escape. The dialog
+ * closes on Escape by itself, but not if the page cancels the key press.
  */
-function useFocusTrap(
+function useKeyboardShortcuts(
   containerRef: RefObject<HTMLDivElement | null>,
   onClose: () => void,
   onFontSizeChange: (direction: "increase" | "decrease") => void,
 ) {
-  // Remember what was focused on the host page so we can restore it when
-  // the overlay closes.
-  const previousFocusRef = useRef<Element | null>(null);
-
-  // Layout effects run as the dialog enters the page, so there is no moment when
-  // it is visible but ignores the keyboard.
-  useLayoutEffect(() => {
-    previousFocusRef.current = document.activeElement;
-
-    // Focus the dialog itself, because focusing its first button would show that
-    // button's tooltip.
-    containerRef.current?.focus();
-
-    return () => {
-      // Restore focus to the element that was active before the overlay
-      // opened, if it's still in the DOM.
-      if (previousFocusRef.current instanceof HTMLElement) {
-        previousFocusRef.current.focus();
-      }
-    };
-  }, [containerRef]);
-
+  // Layout effects run as the content enters the page, so there is no moment
+  // when it is visible but ignores the keyboard.
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -153,34 +131,11 @@ function useFocusTrap(
       if (mod && e.key === "-") {
         e.preventDefault();
         onFontSizeChange("decrease");
-        return;
-      }
-
-      if (e.key !== "Tab") return;
-
-      // Search the container, not the shadow root, whose stylesheet <link>
-      // also matches [href].
-      const focusable = container!.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusable.length === 0) return;
-
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      // The document reports focus inside a shadow root as being on its host.
-      const active = root.activeElement as HTMLElement | null;
-
-      if (e.shiftKey && (active === first || active === container)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
       }
     }
 
-    // Attach to the shadow root so we intercept events before they reach
-    // the host page.
+    // Attach to the shadow root because focus starts on the dialog, which is
+    // outside the container.
     const root = container.getRootNode() as ShadowRoot;
     root.addEventListener("keydown", handleKeyDown as EventListener);
     return () =>
@@ -377,7 +332,7 @@ const ReadableContent: FC<ReadableContentProps> = ({
     [],
   );
 
-  useFocusTrap(containerRef, onClose, changeFontSize);
+  useKeyboardShortcuts(containerRef, onClose, changeFontSize);
   useAutoTheme(containerRef, settings.theme);
 
   // Persist settings whenever they change.
@@ -425,12 +380,8 @@ const ReadableContent: FC<ReadableContentProps> = ({
     return (
       <div
         ref={containerRef}
-        // A native <dialog> would bring its own focus and Escape handling, which useFocusTrap owns.
-        // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-        role="dialog"
+        // Keeps focus in the reader, where the shortcuts listen, after a click on the text.
         tabIndex={-1}
-        aria-modal={true}
-        aria-label="Readable article view"
         className="bg-oat-50 text-foreground flex min-h-screen items-center justify-center outline-none dark:bg-neutral-900"
       >
         <div className="max-w-md text-center">
@@ -452,12 +403,8 @@ const ReadableContent: FC<ReadableContentProps> = ({
   return (
     <div
       ref={containerRef}
-      // A native <dialog> would bring its own focus and Escape handling, which useFocusTrap owns.
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
-      role="dialog"
+      // Keeps focus in the reader, where the shortcuts listen, after a click on the text.
       tabIndex={-1}
-      aria-modal={true}
-      aria-label="Readable article view"
       className="text-foreground min-h-screen bg-taupe-50 outline-none dark:bg-neutral-900"
     >
       {/* Vertical sidebar controls */}
