@@ -1,5 +1,12 @@
 import type { FC, RefObject } from "react";
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useCallback,
+} from "react";
 import hljs from "highlight.js/lib/core";
 import javascript from "highlight.js/lib/languages/javascript";
 import typescript from "highlight.js/lib/languages/typescript";
@@ -107,21 +114,14 @@ function useFocusTrap(
   // the overlay closes.
   const previousFocusRef = useRef<Element | null>(null);
 
-  useEffect(() => {
+  // Layout effects run as the dialog enters the page, so there is no moment when
+  // it is visible but ignores the keyboard.
+  useLayoutEffect(() => {
     previousFocusRef.current = document.activeElement;
 
-    // Focus the first focusable element (the close button) inside the
-    // overlay. We need a short delay because React may not have flushed
-    // the DOM synchronously when running inside a shadow root.
-    requestAnimationFrame(() => {
-      const root = containerRef.current?.getRootNode() as
-        | ShadowRoot
-        | undefined;
-      const firstFocusable = root?.querySelector<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
-      );
-      firstFocusable?.focus();
-    });
+    // Focus the dialog itself, because focusing its first button would show that
+    // button's tooltip.
+    containerRef.current?.focus();
 
     return () => {
       // Restore focus to the element that was active before the overlay
@@ -132,7 +132,7 @@ function useFocusTrap(
     };
   }, [containerRef]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
@@ -158,19 +158,19 @@ function useFocusTrap(
 
       if (e.key !== "Tab") return;
 
-      // Gather focusable elements from the shadow root, not the document,
-      // because focus inside a shadow root is reported on the host element.
-      const root = container!.getRootNode() as ShadowRoot;
-      const focusable = root.querySelectorAll<HTMLElement>(
+      // Search the container, not the shadow root, whose stylesheet <link>
+      // also matches [href].
+      const focusable = container!.querySelectorAll<HTMLElement>(
         'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
       );
       if (focusable.length === 0) return;
 
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      // The document reports focus inside a shadow root as being on its host.
       const active = root.activeElement as HTMLElement | null;
 
-      if (e.shiftKey && active === first) {
+      if (e.shiftKey && (active === first || active === container)) {
         e.preventDefault();
         last.focus();
       } else if (!e.shiftKey && active === last) {
@@ -428,9 +428,10 @@ const ReadableContent: FC<ReadableContentProps> = ({
         // A native <dialog> would bring its own focus and Escape handling, which useFocusTrap owns.
         // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
         role="dialog"
+        tabIndex={-1}
         aria-modal={true}
         aria-label="Readable article view"
-        className="bg-oat-50 text-foreground flex min-h-screen items-center justify-center dark:bg-neutral-900"
+        className="bg-oat-50 text-foreground flex min-h-screen items-center justify-center outline-none dark:bg-neutral-900"
       >
         <div className="max-w-md text-center">
           <p className="mb-6 text-lg text-neutral-700 dark:text-neutral-300">
@@ -454,9 +455,10 @@ const ReadableContent: FC<ReadableContentProps> = ({
       // A native <dialog> would bring its own focus and Escape handling, which useFocusTrap owns.
       // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role
       role="dialog"
+      tabIndex={-1}
       aria-modal={true}
       aria-label="Readable article view"
-      className="text-foreground min-h-screen bg-taupe-50 dark:bg-neutral-900"
+      className="text-foreground min-h-screen bg-taupe-50 outline-none dark:bg-neutral-900"
     >
       {/* Vertical sidebar controls */}
       <TooltipProvider delayDuration={200}>
