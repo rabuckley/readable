@@ -46,55 +46,42 @@ function removePendingTab(tabId: number): void {
 // Hydrate immediately on every service worker startup.
 void hydratePendingTabs();
 
-// Retry Logic
+// Reader Injection
 //
-// After navigating a pending tab, the content script may not have registered
-// its message listener by the time onUpdated fires. We retry sendMessage
-// with exponential backoff. Retries are cancellable so that toggling reader
-// mode off (or closing the tab) aborts stale attempts.
+// The reader bundle is large, so it is injected the first time a page needs it
+// rather than declared as a content script that every page would pay for.
 
-const RETRY_DELAYS_MS = [100, 200, 400, 800];
-
-const pendingRetries = new Map<number, { cancelled: boolean }>();
-
-function cancelPendingRetry(tabId: number): void {
-  const entry = pendingRetries.get(tabId);
-  if (entry) {
-    entry.cancelled = true;
-    pendingRetries.delete(tabId);
-  }
+/** Runs in the page. Returns true for the first caller in each document. */
+function claimReader(): boolean {
+  if ("readerClaimed" in globalThis) return false;
+  Object.assign(globalThis, { readerClaimed: true });
+  return true;
 }
 
-async function sendMakeReadableWithRetry(tabId: number): Promise<void> {
-  // Cancel any existing retry sequence for this tab before starting a new one.
-  cancelPendingRetry(tabId);
-
-  const handle = { cancelled: false };
-  pendingRetries.set(tabId, handle);
-
-  for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
-    if (handle.cancelled) return;
-
-    try {
-      await browserAPI.tabs.sendMessage(tabId, { action: "makeReadable" });
-      // Success — clean up and return.
-      pendingRetries.delete(tabId);
-      return;
-    } catch {
-      // If this was the last attempt, give up.
-      if (attempt === RETRY_DELAYS_MS.length) {
-        console.warn(
-          `Failed to send makeReadable to tab ${tabId} after ${attempt + 1} attempts`,
-        );
-        pendingRetries.delete(tabId);
-        return;
-      }
-
-      // Wait before the next retry.
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, RETRY_DELAYS_MS[attempt]),
-      );
+async function sendToReader(
+  tabId: number,
+  action: "openReader" | "toggleReader",
+): Promise<void> {
+  const target = { tabId };
+  try {
+    // Running content.js twice in one document would reset its state and add a
+    // second listener. Claiming in the page prevents that, even with
+    // concurrent calls or a service worker restart.
+    const [claim] = await browserAPI.scripting.executeScript({
+      target,
+      func: claimReader,
+    });
+    if (claim?.result) {
+      await browserAPI.scripting.executeScript({
+        target,
+        files: ["content.js"],
+      });
     }
+    await browserAPI.tabs.sendMessage(tabId, { action });
+  } catch (err) {
+    // Expected on restricted pages, when the tab navigates or closes, and when
+    // a second click arrives before the first has finished injecting.
+    console.warn(`Failed to send ${action} to tab ${tabId}:`, err);
   }
 }
 
@@ -108,14 +95,9 @@ browserAPI.action.onClicked.addListener((tab) => {
   // toggle message so future navigations stay in normal mode.
   if (pendingReaderModeTabs.has(tab.id)) {
     removePendingTab(tab.id);
-    cancelPendingRetry(tab.id);
   }
 
-  browserAPI.tabs
-    .sendMessage(tab.id, { action: "makeReadable" })
-    .catch((err: unknown) =>
-      console.warn("Failed to send makeReadable on icon click:", err),
-    );
+  void sendToReader(tab.id, "toggleReader");
 });
 
 // Message Handlers
@@ -162,7 +144,6 @@ browserAPI.runtime.onMessage.addListener(
         const tabId = sender.tab?.id;
         if (tabId !== undefined) {
           removePendingTab(tabId);
-          cancelPendingRetry(tabId);
         }
         break;
       }
@@ -172,21 +153,20 @@ browserAPI.runtime.onMessage.addListener(
 
 // Tab Lifecycle
 
-// When a pending tab finishes loading, send makeReadable to re-activate
-// reader mode. Uses retry with backoff since the content script may not
-// have registered its listener yet.
+// When a pending tab finishes loading, re-activate reader mode. "complete" can
+// fire again for the same document (pushState, hash changes, back/forward cache
+// restores), so this must open rather than toggle.
 browserAPI.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "complete" && pendingReaderModeTabs.has(tabId)) {
     // Intentionally keep the tab in pendingReaderModeTabs so that
     // back/forward navigations also re-activate reader mode. The tab is
     // only removed when the user explicitly exits (close button, Escape,
     // or icon toggle).
-    void sendMakeReadableWithRetry(tabId);
+    void sendToReader(tabId, "openReader");
   }
 });
 
 // Clean up tracking when a tab is closed.
 browserAPI.tabs.onRemoved.addListener((tabId) => {
   removePendingTab(tabId);
-  cancelPendingRetry(tabId);
 });

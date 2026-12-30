@@ -9,6 +9,10 @@
     "storage",
     "tabs"
   ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
   "action": {
     "default_title": "Make Readable"
   },
@@ -16,17 +20,6 @@
     "service_worker": "background.js",
     "type": "module"
   },
-  "content_scripts": [
-    {
-      "matches": [
-        "http://*/*",
-        "https://*/*"
-      ],
-      "js": [
-        "content.js"
-      ]
-    }
-  ],
   "web_accessible_resources": [
     {
       "resources": [

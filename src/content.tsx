@@ -21,35 +21,36 @@ let htmlFontSizeReset: HTMLStyleElement | null = null;
 // Use browser namespace for Firefox compatibility
 const browserAPI = typeof browser !== "undefined" ? browser : chrome;
 
-// Listen for message from background script
+// Listen for messages from the background script. The listener returns nothing:
+// `return true` would promise a response, and the sender's promise rejects when
+// none comes.
 browserAPI.runtime.onMessage.addListener((message: { action: string }) => {
-  if (message.action === "makeReadable") {
-    // Ignore clicks while a transition is already in progress.
-    if (isTransitioning) return true;
+  const isToggle = message.action === "toggleReader";
+  if (!isToggle && message.action !== "openReader") return;
 
-    if (isReadableViewOpen) {
-      closeReadableView();
-      isReadableViewOpen = false;
-      browserAPI.runtime
-        .sendMessage({ action: "exitReaderMode" })
-        .catch((err: unknown) =>
-          console.warn("Failed to send exitReaderMode:", err),
-        );
-    } else {
-      isReadableViewOpen = true;
-      isTransitioning = true;
-      createReadableView()
-        .catch((err) => {
-          console.error("Failed to create readable view:", err);
-          isReadableViewOpen = false;
-        })
-        .finally(() => {
-          isTransitioning = false;
-        });
-    }
+  // Ignore messages while a transition is already in progress.
+  if (isTransitioning) return;
+
+  if (!isReadableViewOpen) {
+    isReadableViewOpen = true;
+    isTransitioning = true;
+    createReadableView()
+      .catch((err) => {
+        console.error("Failed to create readable view:", err);
+        isReadableViewOpen = false;
+      })
+      .finally(() => {
+        isTransitioning = false;
+      });
+  } else if (isToggle) {
+    closeReadableView();
+    isReadableViewOpen = false;
+    browserAPI.runtime
+      .sendMessage({ action: "exitReaderMode" })
+      .catch((err: unknown) =>
+        console.warn("Failed to send exitReaderMode:", err),
+      );
   }
-
-  return true;
 });
 
 const STYLESHEET_TIMEOUT_MS = 5_000;
@@ -118,6 +119,12 @@ function loadStylesheet(shadowRoot: ShadowRoot, href: string): Promise<void> {
 }
 
 async function createReadableView() {
+  // Updating the extension while the reader is open kills its script but leaves
+  // its elements in the page.
+  document
+    .querySelectorAll("#readable-container, #readable-html-font-reset")
+    .forEach((el) => el.remove());
+
   // Ensure rem units inside the shadow DOM resolve against the browser's
   // default font size, not a custom value the host page may have set on
   // <html> (e.g. font-size: 62.5%). Shadow DOM does not create a new
