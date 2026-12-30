@@ -76,37 +76,13 @@ browserAPI.action.onClicked.addListener((tab) => {
 // Message Handlers
 
 browserAPI.runtime.onMessage.addListener(
-  (message: { action: string; url?: string }, sender) => {
+  (message: { action: string }, sender) => {
     switch (message.action) {
-      // Navigate in-place while asking the background script to re-activate
-      // reader mode once the new page has loaded.
-      case "navigateInReaderMode": {
-        if (!message.url) break;
+      // The content script sends this when the reader opens. Tracking the tab
+      // from then on lets the browser follow the reader's links itself.
+      case "enterReaderMode": {
         const tabId = sender.tab?.id;
-        if (tabId === undefined) break;
-
-        const { url } = message;
-        trackTab(tabId)
-          .then(() => browserAPI.tabs.update(tabId, { url }))
-          .catch((err: unknown) => {
-            console.warn("Failed to navigate tab:", err);
-            return untrackTab(tabId);
-          });
-        break;
-      }
-
-      // Open a URL in a new tab and track it for reader mode, so
-      // Ctrl/Cmd-click and middle-click on links stay in reader mode.
-      case "openInReaderModeNewTab": {
-        if (!message.url) break;
-        browserAPI.tabs
-          .create({ url: message.url })
-          .then((newTab) => {
-            if (newTab.id !== undefined) return trackTab(newTab.id);
-          })
-          .catch((err: unknown) =>
-            console.warn("Failed to open new tab in reader mode:", err),
-          );
+        if (tabId !== undefined) void trackTab(tabId);
         break;
       }
 
@@ -136,6 +112,20 @@ async function reopenIfTracked(tabId: number): Promise<void> {
 browserAPI.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.status === "complete") void reopenIfTracked(tabId);
 });
+
+// A tab or window opened from the reader opens in the reader too.
+browserAPI.webNavigation.onCreatedNavigationTarget.addListener(
+  ({ sourceTabId, tabId }) => {
+    void trackIfSourceTracked(sourceTabId, tabId);
+  },
+);
+
+async function trackIfSourceTracked(
+  sourceTabId: number,
+  tabId: number,
+): Promise<void> {
+  if (await isTracked(sourceTabId)) await trackTab(tabId);
+}
 
 // Clean up tracking when a tab is closed.
 browserAPI.tabs.onRemoved.addListener((tabId) => {

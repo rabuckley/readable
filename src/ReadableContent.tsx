@@ -95,8 +95,6 @@ interface ReadableContentProps {
   errorMessage?: string;
   initialSettings: ReadableSettings;
   onClose: () => void;
-  onNavigate?: (url: string) => void;
-  onNavigateNewTab?: (url: string) => void;
 }
 
 /**
@@ -251,8 +249,6 @@ const ReadableContent: FC<ReadableContentProps> = ({
   errorMessage,
   initialSettings,
   onClose,
-  onNavigate,
-  onNavigateNewTab,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [settings, setSettings] = useState<ReadableSettings>(initialSettings);
@@ -267,70 +263,6 @@ const ReadableContent: FC<ReadableContentProps> = ({
       return { ...prev, fontSize: FONT_SIZES[next] };
     });
   }, []);
-
-  // Intercept link clicks inside the article body so users stay in reader
-  // mode when navigating. Regular clicks navigate in-place; modifier-clicks
-  // (Ctrl/Cmd) and middle-clicks open in a new tab, also in reader mode.
-  // Shift+click is intentionally not intercepted — browsers open a new
-  // window natively and we shouldn't override that.
-  const handleArticleClick = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      const anchor = (e.target as HTMLElement).closest("a");
-      if (!anchor) return;
-
-      const isNewTabClick = e.button === 1 || e.ctrlKey || e.metaKey;
-
-      // Nothing to do if we have no navigation handlers.
-      if (!onNavigate && !onNavigateNewTab) return;
-      if (isNewTabClick && !onNavigateNewTab) return;
-      if (!isNewTabClick && !onNavigate) return;
-
-      let parsed: URL;
-      try {
-        parsed = new URL(anchor.href);
-      } catch {
-        return;
-      }
-
-      // Only intercept HTTP(S) links — let mailto:, tel:, etc. through.
-      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
-
-      // Same-page fragment-only links: just suppress navigation. The reader
-      // content may not have matching IDs, so scrolling would be misleading.
-      // TODO: Attempt to scroll to the fragment target if the ID exists in the rendered reader content.
-      if (
-        parsed.origin === location.origin &&
-        parsed.pathname === location.pathname &&
-        parsed.hash &&
-        parsed.search === location.search
-      ) {
-        e.preventDefault();
-        return;
-      }
-
-      e.preventDefault();
-      if (isNewTabClick) {
-        onNavigateNewTab!(parsed.href);
-      } else {
-        onNavigate!(parsed.href);
-      }
-    },
-    [onNavigate, onNavigateNewTab],
-  );
-
-  // Prevent the browser's default middle-click behaviour (open link in new
-  // tab) so we don't get a duplicate tab alongside the one opened by our
-  // handleArticleClick handler.
-  const handleArticleMouseDown = useCallback(
-    (e: React.MouseEvent<HTMLDivElement>) => {
-      if (e.button !== 1) return;
-      const anchor = (e.target as HTMLElement).closest("a");
-      if (anchor) {
-        e.preventDefault();
-      }
-    },
-    [],
-  );
 
   useKeyboardShortcuts(containerRef, onClose, changeFontSize);
   useAutoTheme(containerRef, settings.theme);
@@ -534,14 +466,7 @@ const ReadableContent: FC<ReadableContentProps> = ({
               {readingTime > 0 && <span>{readingTime} min read</span>}
             </div>
           )}
-          {/* Delegates clicks from the article's links, which are natively keyboard-accessible. */}
-          {/* oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
-          <div
-            onClick={handleArticleClick}
-            onAuxClick={handleArticleClick}
-            onMouseDown={handleArticleMouseDown}
-            dangerouslySetInnerHTML={{ __html: highlightedContent }}
-          />
+          <div dangerouslySetInnerHTML={{ __html: highlightedContent }} />
         </div>
       </div>
     </div>

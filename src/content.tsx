@@ -188,6 +188,11 @@ async function createReadableView() {
   // Opening before there is anything to focus puts focus on the dialog itself.
   // Focusing its first button would show that button's tooltip.
   dialog.showModal();
+  browserAPI.runtime
+    .sendMessage({ action: "enterReaderMode" })
+    .catch((err: unknown) =>
+      console.warn("Failed to send enterReaderMode:", err),
+    );
 
   try {
     // Start stylesheet loading, settings loading, and article parsing in
@@ -207,30 +212,6 @@ async function createReadableView() {
     loadingEl.remove();
 
     const onClose = () => dialog.close();
-
-    // Navigate in-place while asking the background script to re-activate
-    // reader mode once the new page has loaded. We don't tear down the
-    // overlay here — tabs.update() destroys the page anyway, and explicit
-    // teardown causes a flash of the original content.
-    const onNavigate = (url: string) => {
-      browserAPI.runtime
-        .sendMessage({ action: "navigateInReaderMode", url })
-        .catch((err: unknown) =>
-          console.warn("Failed to send navigateInReaderMode:", err),
-        );
-    };
-
-    // Open a link in a new tab with reader mode active.
-    const onNavigateNewTab = (url: string) => {
-      browserAPI.runtime
-        .sendMessage({
-          action: "openInReaderModeNewTab",
-          url,
-        })
-        .catch((err: unknown) =>
-          console.warn("Failed to send openInReaderModeNewTab:", err),
-        );
-    };
 
     const appContainer = document.createElement("div");
     dialog.appendChild(appContainer);
@@ -264,8 +245,6 @@ async function createReadableView() {
           siteName={article.siteName || undefined}
           initialSettings={settings}
           onClose={onClose}
-          onNavigate={onNavigate}
-          onNavigateNewTab={onNavigateNewTab}
         />
       </ErrorBoundary>,
     );

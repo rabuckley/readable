@@ -1,4 +1,4 @@
-import type { BrowserContext, Page } from "@playwright/test";
+import type { BrowserContext, Locator, Page } from "@playwright/test";
 import { expect, test, type Extension } from "./fixtures";
 
 const reader = (page: Page) =>
@@ -17,9 +17,9 @@ async function expectClosed(page: Page) {
   await expect(page.locator("#readable-container")).toHaveCount(0);
 }
 
-/** Following a link in the reader is what keeps it open on later pages. */
 async function followLinkInReader(page: Page, extension: Extension) {
-  await page.goto("http://one.test/");
+  // clickIcon finds the tab by URL, so avoid the one that tests leave open.
+  await page.goto("http://one.test/start");
   await extension.clickIcon(page);
   await reader(page).getByRole("link", { name: "the next page" }).click();
   await expect(page).toHaveURL("http://one.test/next");
@@ -62,20 +62,61 @@ test("the reader stays open across sites and on going back", async ({
   await expectOpen(page);
 });
 
-test("a modified click opens the link in a new tab, in the reader", async ({
+test("the reader reopens on whatever page the tab visits next", async ({
+  page,
+  extension,
+}) => {
+  await page.goto("http://one.test/");
+  await extension.clickIcon(page);
+  await expectOpen(page);
+  await page.goto("http://two.test/");
+  await expectOpen(page);
+});
+
+const newTabClicks: Record<string, Parameters<Locator["click"]>[0]> = {
+  "a Ctrl/Cmd-click": { modifiers: ["ControlOrMeta"] },
+  "a middle click": { button: "middle" },
+  "a Shift-click": { modifiers: ["Shift"] },
+};
+
+for (const [click, options] of Object.entries(newTabClicks)) {
+  test(`${click} opens the link once, in the reader, and leaves the page alone`, async ({
+    page,
+    context,
+    extension,
+  }) => {
+    await page.goto("http://one.test/");
+    await extension.clickIcon(page);
+    await expectOpen(page);
+    const opened = context.waitForEvent("page");
+    await reader(page)
+      .getByRole("link", { name: "another site" })
+      .click(options);
+    const tab = await opened;
+    await expect(tab).toHaveURL("http://two.test/");
+    await expectOpen(tab);
+    await navigationsHandled(context, extension);
+    const urls = context.pages().map((other) => other.url());
+    expect(urls.filter((url) => url === "http://two.test/")).toHaveLength(1);
+    await expect(page).toHaveURL("http://one.test/");
+  });
+}
+
+test("right-clicking a link does not follow it", async ({
   page,
   context,
   extension,
 }) => {
   await page.goto("http://one.test/");
   await extension.clickIcon(page);
-  const opened = context.waitForEvent("page");
+  await expectOpen(page);
   await reader(page)
     .getByRole("link", { name: "another site" })
-    .click({ modifiers: ["ControlOrMeta"] });
-  const tab = await opened;
-  await expect(tab).toHaveURL("http://two.test/");
-  await expectOpen(tab);
+    .click({ button: "right" });
+  await navigationsHandled(context, extension);
+  const urls = context.pages().map((other) => other.url());
+  expect(urls).not.toContain("http://two.test/");
+  await expectOpen(page);
 });
 
 const waysToClose: Record<
