@@ -4,7 +4,6 @@ import { expect, test, type Extension } from "./fixtures";
 const reader = (page: Page) =>
   page.getByRole("dialog", { name: "Readable article view" });
 
-/** The dialog opens before the article has loaded, and ignores the icon until then. */
 async function expectOpen(page: Page) {
   await expect(reader(page)).toContainText("A long enough sentence");
 }
@@ -258,4 +257,45 @@ test("the font size shortcut works after clicking the article", async ({
   const before = await fontSize();
   await page.keyboard.press("ControlOrMeta+=");
   await expect.poll(fontSize).toBeGreaterThan(before);
+});
+
+test("the reader appears in one step, in the saved theme", async ({
+  page,
+  extension,
+}) => {
+  // The saved theme has to differ from the OS theme to show which one is used.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("http://one.test/");
+  await extension.clickIcon(page);
+  const text = reader(page).getByText("A long enough sentence").first();
+  const textColor = () => text.evaluate((el) => getComputedStyle(el).color);
+  const lightColor = await textColor();
+  await reader(page).getByRole("radio", { name: "Dark theme" }).click();
+  await expect.poll(textColor).not.toBe(lightColor);
+  const darkColor = await textColor();
+  await page.keyboard.press("Escape");
+  await expectClosed(page);
+
+  // Any state the reader is left in can be painted, but on a fast page often is
+  // not. So note how it looks after each change rather than in each frame.
+  const looks = await page.evaluateHandle(() => {
+    const seen = new Set<string>();
+    const observer = new MutationObserver(() => {
+      const root = document.querySelector("#readable-container")?.shadowRoot;
+      if (!root) return;
+      observer.observe(root, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+      });
+      if (!root.querySelector("dialog")?.open) return;
+      const paragraph = root.querySelector("dialog p");
+      seen.add(paragraph ? getComputedStyle(paragraph).color : "no article");
+    });
+    observer.observe(document.documentElement, { childList: true });
+    return seen;
+  });
+  await extension.clickIcon(page);
+  await expectOpen(page);
+  expect(await looks.evaluate((seen) => [...seen])).toEqual([darkColor]);
 });

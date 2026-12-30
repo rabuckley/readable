@@ -33,9 +33,9 @@
   --radius: 0.5rem;
 }
 
-/* Dark-mode variable overrides. The `.dark` class is toggled on the
-   React container div (not the shadow host) by useAutoTheme, so we
-   target `.dark` directly rather than `:host(.dark)`. */
+/* Dark-mode variable overrides. ReadableContent puts the `.dark` class
+   on its container div (not the shadow host), so we target `.dark`
+   directly rather than `:host(.dark)`. */
 .dark {
   --background: oklch(0.145 0 0);
   --foreground: oklch(0.985 0 0);

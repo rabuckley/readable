@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { Readability } from "@mozilla/readability";
 import DOMPurify from "dompurify";
@@ -8,7 +9,7 @@ import { loadSettings } from "./settings";
 // The dialog holding the readable view while it is open.
 let readerDialog: HTMLDialogElement | null = null;
 
-// Whether the view is still loading, to guard against rapid clicks.
+// Whether the view is still being prepared, to guard against rapid clicks.
 let isTransitioning = false;
 
 // Hold a reference to the React root so we can unmount on close, avoiding a
@@ -119,17 +120,6 @@ async function createReadableView() {
     .querySelectorAll("#readable-container, #readable-html-font-reset")
     .forEach((el) => el.remove());
 
-  // Ensure rem units inside the shadow DOM resolve against the browser's
-  // default font size, not a custom value the host page may have set on
-  // <html> (e.g. font-size: 62.5%). Shadow DOM does not create a new
-  // root for rem calculations — they always reference the document root.
-  htmlFontSizeReset = document.createElement("style");
-  htmlFontSizeReset.id = "readable-html-font-reset";
-  htmlFontSizeReset.textContent = `html { font-size: initial !important; }`;
-  document.head.appendChild(htmlFontSizeReset);
-
-  // Create the outer container and shadow DOM first, so we can show a
-  // loading indicator while the stylesheet loads and Readability parses.
   const container = document.createElement("div");
   container.id = "readable-container";
 
@@ -156,7 +146,6 @@ async function createReadableView() {
     "margin:0;padding:0;border:none;outline:none;background:none;" +
     "overflow:auto;overscroll-behavior:contain;font-family:sans-serif;";
   shadowRoot.appendChild(dialog);
-  readerDialog = dialog;
 
   // The browser can close the dialog itself, so clean up here rather than
   // wherever we call close().
@@ -169,59 +158,49 @@ async function createReadableView() {
       );
   });
 
-  // Show a plain-DOM loading indicator before the stylesheet loads or
-  // React mounts. This is intentionally not a React component — it
-  // needs to appear before the framework is ready.
-  const loadingEl = document.createElement("div");
-  loadingEl.textContent = "Loading article\u2026";
-  loadingEl.style.cssText =
-    "display:flex;align-items:center;justify-content:center;" +
-    "min-height:100vh;font:1.125rem/1 system-ui,sans-serif;" +
-    "color:#525252;background:#fafaf8;";
-  // Respect OS dark-mode for the loading screen.
-  if (matchMedia("(prefers-color-scheme: dark)").matches) {
-    loadingEl.style.color = "#d4d4d4";
-    loadingEl.style.background = "#171717";
-  }
-  dialog.appendChild(loadingEl);
+  const [, settings, article] = await Promise.all([
+    loadStylesheet(shadowRoot, browserAPI.runtime.getURL("assets/content.css")),
+    loadSettings(),
+    parseArticle(),
+  ]);
+
+  const onClose = () => dialog.close();
+  const appContainer = document.createElement("div");
+  dialog.appendChild(appContainer);
+  reactRoot = createRoot(appContainer);
+
+  // Everything from here on changes what the user sees. It must stay
+  // synchronous so that the page gives way to the finished reader in one frame.
+
+  // Ensure rem units inside the shadow DOM resolve against the browser's
+  // default font size, not a custom value the host page may have set on
+  // <html> (e.g. font-size: 62.5%). Shadow DOM does not create a new
+  // root for rem calculations — they always reference the document root.
+  htmlFontSizeReset = document.createElement("style");
+  htmlFontSizeReset.id = "readable-html-font-reset";
+  htmlFontSizeReset.textContent = `html { font-size: initial !important; }`;
+  document.head.appendChild(htmlFontSizeReset);
 
   // Opening before there is anything to focus puts focus on the dialog itself.
   // Focusing its first button would show that button's tooltip.
   dialog.showModal();
-  browserAPI.runtime
-    .sendMessage({ action: "enterReaderMode" })
-    .catch((err: unknown) =>
-      console.warn("Failed to send enterReaderMode:", err),
-    );
+  readerDialog = dialog;
 
-  try {
-    // Start stylesheet loading, settings loading, and article parsing in
-    // parallel. Settings load is fast (<5ms from chrome.storage.local) but
-    // we overlap it anyway.
-    const cssURL = browserAPI.runtime.getURL("assets/content.css");
-    const [, settings, article] = await Promise.all([
-      loadStylesheet(shadowRoot, cssURL),
-      loadSettings(),
-      parseArticle(),
-    ]);
-
-    // The user may have closed the reader while it was loading.
-    if (!dialog.open) return;
-
-    // Remove loading indicator now that we're ready to render.
-    loadingEl.remove();
-
-    const onClose = () => dialog.close();
-
-    const appContainer = document.createElement("div");
-    dialog.appendChild(appContainer);
-    reactRoot = createRoot(appContainer);
-
-    if (!article) {
-      // Readability couldn't extract content — still open the overlay so
-      // the user gets feedback rather than a silent no-op.
-      reactRoot.render(
-        <ErrorBoundary onClose={onClose}>
+  flushSync(() => {
+    reactRoot?.render(
+      <ErrorBoundary onClose={onClose}>
+        {article ? (
+          <ReadableContent
+            title={article.title || ""}
+            content={DOMPurify.sanitize(article.content || "")}
+            byline={article.byline || undefined}
+            siteName={article.siteName || undefined}
+            initialSettings={settings}
+            onClose={onClose}
+          />
+        ) : (
+          // Readability couldn't extract content — still open the overlay so
+          // the user gets feedback rather than a silent no-op.
           <ReadableContent
             title=""
             content=""
@@ -229,29 +208,16 @@ async function createReadableView() {
             initialSettings={settings}
             onClose={onClose}
           />
-        </ErrorBoundary>,
-      );
-      return;
-    }
-
-    const sanitizedContent = DOMPurify.sanitize(article.content || "");
-
-    reactRoot.render(
-      <ErrorBoundary onClose={onClose}>
-        <ReadableContent
-          title={article.title || ""}
-          content={sanitizedContent}
-          byline={article.byline || undefined}
-          siteName={article.siteName || undefined}
-          initialSettings={settings}
-          onClose={onClose}
-        />
+        )}
       </ErrorBoundary>,
     );
-  } catch (error) {
-    console.error("Error creating readable view:", error);
-    removeReadableView();
-  }
+  });
+
+  browserAPI.runtime
+    .sendMessage({ action: "enterReaderMode" })
+    .catch((err: unknown) =>
+      console.warn("Failed to send enterReaderMode:", err),
+    );
 }
 
 /**

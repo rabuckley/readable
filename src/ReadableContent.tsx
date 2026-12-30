@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   useCallback,
+  useSyncExternalStore,
 } from "react";
 import hljs from "highlight.js/lib/core";
 import javascript from "highlight.js/lib/languages/javascript";
@@ -28,6 +29,7 @@ import ruby from "highlight.js/lib/languages/ruby";
 import php from "highlight.js/lib/languages/php";
 import type { ReadableSettings } from "./settings";
 import { saveSettings } from "./settings";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Separator } from "@/components/ui/separator";
@@ -143,38 +145,20 @@ function useKeyboardShortcuts(
 
 // Theme Application
 
-/**
- * For theme "auto", track OS dark-mode preference and toggle the `dark`
- * class on the container element accordingly.
- */
-function useAutoTheme(
-  containerRef: RefObject<HTMLDivElement | null>,
-  theme: ReadableSettings["theme"],
-) {
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
+const osDarkMode = matchMedia("(prefers-color-scheme: dark)");
 
-    // Apply class-based theme to the container.
-    el.classList.remove("dark");
+function subscribeToOsDarkMode(onChange: () => void) {
+  osDarkMode.addEventListener("change", onChange);
+  return () => osDarkMode.removeEventListener("change", onChange);
+}
 
-    if (theme === "dark") {
-      el.classList.add("dark");
-      return;
-    }
-    if (theme === "light") {
-      return;
-    }
-
-    // theme === "auto": mirror OS preference.
-    const mq = matchMedia("(prefers-color-scheme: dark)");
-    const apply = () => {
-      el.classList.toggle("dark", mq.matches);
-    };
-    apply();
-    mq.addEventListener("change", apply);
-    return () => mq.removeEventListener("change", apply);
-  }, [containerRef, theme]);
+/** Whether to render dark. Theme "auto" follows the OS preference as it changes. */
+function useIsDark(theme: ReadableSettings["theme"]): boolean {
+  const osIsDark = useSyncExternalStore(
+    subscribeToOsDarkMode,
+    () => osDarkMode.matches,
+  );
+  return theme === "dark" || (theme === "auto" && osIsDark);
 }
 
 // Settings Toolbar
@@ -265,7 +249,7 @@ const ReadableContent: FC<ReadableContentProps> = ({
   }, []);
 
   useKeyboardShortcuts(containerRef, onClose, changeFontSize);
-  useAutoTheme(containerRef, settings.theme);
+  const isDark = useIsDark(settings.theme);
 
   // Persist settings whenever they change.
   useEffect(() => {
@@ -314,7 +298,10 @@ const ReadableContent: FC<ReadableContentProps> = ({
         ref={containerRef}
         // Keeps focus in the reader, where the shortcuts listen, after a click on the text.
         tabIndex={-1}
-        className="bg-oat-50 text-foreground flex min-h-screen items-center justify-center outline-none dark:bg-neutral-900"
+        className={cn(
+          "bg-oat-50 text-foreground flex min-h-screen items-center justify-center outline-none dark:bg-neutral-900",
+          isDark && "dark",
+        )}
       >
         <div className="max-w-md text-center">
           <p className="mb-6 text-lg text-neutral-700 dark:text-neutral-300">
@@ -337,7 +324,10 @@ const ReadableContent: FC<ReadableContentProps> = ({
       ref={containerRef}
       // Keeps focus in the reader, where the shortcuts listen, after a click on the text.
       tabIndex={-1}
-      className="text-foreground min-h-screen bg-taupe-50 outline-none dark:bg-neutral-900"
+      className={cn(
+        "text-foreground min-h-screen bg-taupe-50 outline-none dark:bg-neutral-900",
+        isDark && "dark",
+      )}
     >
       {/* Vertical sidebar controls */}
       <TooltipProvider delayDuration={200}>
