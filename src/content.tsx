@@ -19,7 +19,6 @@ let reactRoot: Root | null = null;
 let htmlFontSizeReset: HTMLStyleElement | null = null;
 
 // Use browser namespace for Firefox compatibility
-declare const browser: typeof chrome;
 const browserAPI = typeof browser !== "undefined" ? browser : chrome;
 
 // Listen for message from background script

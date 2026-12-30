@@ -6,14 +6,14 @@ export default defineConfig({
   plugins: [react()],
   resolve: {
     alias: {
-      "@": resolve(__dirname, "src"),
+      "@": resolve(import.meta.dirname, "src"),
     },
   },
   build: {
     rollupOptions: {
       input: {
-        content: resolve(__dirname, "src/content.tsx"),
-        background: resolve(__dirname, "src/background.ts"),
+        content: resolve(import.meta.dirname, "src/content.tsx"),
+        background: resolve(import.meta.dirname, "src/background.ts"),
       },
       output: {
         entryFileNames: "[name].js",
