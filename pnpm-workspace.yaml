@@ -1,3 +1,7 @@
 minimumReleaseAgeExclude:
   - '@hookform/resolvers@7.1.1'
   - lucide-react@1.97.0
+
+# Only needed by Tailwind's --watch mode, which has prebuilt binaries.
+allowBuilds:
+  '@parcel/watcher': false
