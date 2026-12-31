@@ -244,6 +244,64 @@ test("Escape closes the reader even if the page cancels the key", async ({
   await expectClosed(page);
 });
 
+const codeLineMarkup: Record<string, string> = {
+  "<br>": "const a = 1;<br>const b = 2;<br><br>const c = 3;",
+  "a <div> per line":
+    "<div>const a = 1;</div><div>const b = 2;</div><div></div><div>const c = 3;</div>",
+  "a <div> per line, ending in <br>":
+    "<div>const a = 1;<br></div><div>const b = 2;<br></div><div><br></div><div>const c = 3;<br></div>",
+  "nested <div>s":
+    "<div><div><div>const a = 1;</div></div><div><div>const b = 2;</div></div><div><div>\n</div></div><div><div>const c = 3;</div></div></div>",
+  "table rows":
+    "<table><tr><td>const a = 1;</td></tr><tr><td>const b = 2;</td></tr><tr><td></td></tr><tr><td>const c = 3;</td></tr></table>",
+  "indented table rows":
+    "<table>\n  <tr>\n    <td>const a = 1;</td>\n  </tr>\n  <tr>\n    <td>const b = 2;</td>\n  </tr>\n  <tr>\n    <td></td>\n  </tr>\n  <tr>\n    <td>const c = 3;</td>\n  </tr>\n</table>",
+  "table rows with an empty line number <div>":
+    "<table><tr><td><div></div></td><td>const a = 1;</td></tr><tr><td><div></div></td><td>const b = 2;</td></tr><tr><td><div></div></td><td></td></tr><tr><td><div></div></td><td>const c = 3;</td></tr></table>",
+  "a <div> after bare text":
+    "const a = 1;<div>const b = 2;</div><div></div>const c = 3;",
+  "a <div> per line, below a toolbar":
+    "<div><div><button>Copy</button></div> <button>Wrap</button></div><div>const a = 1;</div><div>const b = 2;</div><div></div><div>const c = 3;</div>",
+};
+
+for (const [markup, html] of Object.entries(codeLineMarkup)) {
+  test(`code lines marked up with ${markup} stay on their own lines`, async ({
+    page,
+    extension,
+  }) => {
+    await page.goto("http://one.test/");
+    await page.evaluate((lines) => {
+      const pre = document.createElement("pre");
+      pre.innerHTML = `<code class="language-js">${lines}</code>`;
+      document.querySelector("article")!.append(pre);
+    }, html);
+    await extension.clickIcon(page);
+    await expectOpen(page);
+    const code = await reader(page).locator("pre").innerText();
+    expect(code.replace(/\n$/, "")).toBe(
+      "const a = 1;\nconst b = 2;\n\nconst c = 3;",
+    );
+  });
+}
+
+const numberedLineMarkup: Record<string, string> = {
+  "table cells":
+    "<pre><table><tr><td>1</td><td>const a = 1;</td></tr><tr><td>2</td><td>const b = 2;</td></tr></table></pre>",
+  "table cells inside <code>":
+    "<pre><code><table><tr><td>1</td><td><div>const a = 1;</div></td></tr><tr><td>2</td><td><div>const b = 2;</div></td></tr></table></code></pre>",
+};
+
+for (const [markup, html] of Object.entries(numberedLineMarkup)) {
+  test(`line numbers in ${markup} are on the line of their code but apart from it`, async ({
+    page,
+    extension,
+  }) => {
+    await openWithCode(page, extension, html);
+    const code = await reader(page).locator("pre").innerText();
+    expect(code.replace(/\n$/, "")).toBe("1\tconst a = 1;\n2\tconst b = 2;");
+  });
+}
+
 // A guess would not find the SQL and CSS comments, so those cases fail if the
 // reader ignores the label.
 const labelledCode: Record<string, [html: string, comment: string]> = {

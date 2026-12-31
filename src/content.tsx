@@ -81,18 +81,21 @@ function languageLabel(element: Element): string | undefined {
 const CODE_LAYOUT = "div, ol, ul, li, table, thead, tbody, tfoot, tr, th, td";
 
 /**
- * Readability strips the classes that hold language labels, so copy the labels
- * to `data-language` first.
+ * Highlighting keeps only the text of a block, and Readability strips the
+ * classes that hold language labels and rewrites the elements that separate
+ * lines. So put the labels in `data-language` and the line breaks in the text.
  */
 function normalizeCodeBlocks(doc: Document): void {
   for (const pre of doc.querySelectorAll("pre")) {
+    removeButtons(pre);
+    for (const br of pre.querySelectorAll("br")) br.replaceWith("\n");
+
     if (!pre.querySelector("code")) {
       const code = doc.createElement("code");
       // Links, images and formatting would not survive highlighting. Wrap them
       // even so, because Readability removes elements outside a <code> whose
       // class looks like clutter, such as "comment".
-      const isPlain =
-        pre.querySelector(`:not(span, br, button, ${CODE_LAYOUT})`) !== null;
+      const isPlain = pre.querySelector(`:not(span, ${CODE_LAYOUT})`) !== null;
       code.append(takeContents(pre));
       pre.append(code);
       if (isPlain) {
@@ -113,6 +116,8 @@ function normalizeCodeBlocks(doc: Document): void {
     }
 
     for (const code of pre.querySelectorAll("code")) {
+      flattenLines(code);
+
       const labelled: Element[] = [code];
       while (labelled.at(-1) !== pre) {
         labelled.push(labelled.at(-1)!.parentElement!);
@@ -132,6 +137,78 @@ function takeContents(element: Element): DocumentFragment {
   const contents = element.ownerDocument.createDocumentFragment();
   while (element.firstChild) contents.append(element.firstChild);
   return contents;
+}
+
+/**
+ * Readability removes buttons as well, but by then their labels would be part
+ * of the code.
+ */
+function removeButtons(pre: Element): void {
+  for (const button of pre.querySelectorAll("button")) {
+    let parent = button.parentElement;
+    button.remove();
+    // An empty toolbar would look like a blank line.
+    while (parent && isEmptyLayout(parent)) {
+      const toolbar = parent;
+      parent = parent.parentElement;
+      toolbar.remove();
+    }
+  }
+}
+
+function isEmptyLayout(element: Element): boolean {
+  return (
+    element.matches(`:is(span, ${CODE_LAYOUT})`) &&
+    !element.childElementCount &&
+    !element.textContent.trim()
+  );
+}
+
+/**
+ * Replaces the elements that lay out lines of code with newlines, and with tabs
+ * between the cells of a row.
+ */
+function flattenLines(code: Element): void {
+  let length = 0;
+  let atLineStart = true;
+
+  const newline = () => {
+    length += 1;
+    atLineStart = true;
+    return "\n";
+  };
+
+  const visit = (parent: Element) => {
+    let next: ChildNode | null;
+    for (let node = parent.firstChild; node; node = next) {
+      next = node.nextSibling;
+      if (node instanceof Text) {
+        // Only indentation of the HTML can appear here.
+        if (parent.matches("table, thead, tbody, tfoot, tr, ol, ul")) {
+          node.remove();
+        } else if (node.length) {
+          length += node.length;
+          atLineStart = node.data.endsWith("\n");
+        }
+      } else if (node instanceof Element) {
+        // The line is the row, not the <div> that fills one of its cells.
+        const fillsCell =
+          parent.matches("th, td") && parent.childNodes.length === 1;
+        const isLine = node.matches("div, li, tr") && !fillsCell;
+
+        if (isLine && !atLineStart) node.before(newline());
+        if (node.matches("th, td") && !atLineStart) node.before("\t");
+        const start = length;
+        visit(node);
+        const isBlank = length === start;
+        if (isLine && (isBlank || !atLineStart)) node.after(newline());
+
+        if (node.matches(CODE_LAYOUT)) node.replaceWith(takeContents(node));
+      }
+    }
+  };
+
+  visit(code);
 }
 
 /**
