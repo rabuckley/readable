@@ -291,6 +291,14 @@ const labelledCode: Record<string, [html: string, comment: string]> = {
     `<pre><code class="language-shell"># note</code></pre>`,
     "# note",
   ],
+  "a YAML label": [
+    `<pre><code class="language-yaml"># note</code></pre>`,
+    "# note",
+  ],
+  "a Swift label": [
+    `<pre><code class="language-swift">// note</code></pre>`,
+    "// note",
+  ],
 };
 
 for (const [label, [html, comment]] of Object.entries(labelledCode)) {

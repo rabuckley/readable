@@ -27,7 +27,12 @@ import diff from "highlight.js/lib/languages/diff";
 import x86asm from "highlight.js/lib/languages/x86asm";
 import ruby from "highlight.js/lib/languages/ruby";
 import php from "highlight.js/lib/languages/php";
+import yaml from "highlight.js/lib/languages/yaml";
+import ini from "highlight.js/lib/languages/ini";
+import dockerfile from "highlight.js/lib/languages/dockerfile";
 import shellSession from "highlight.js/lib/languages/shell";
+import kotlin from "highlight.js/lib/languages/kotlin";
+import swift from "highlight.js/lib/languages/swift";
 import type { ReadableSettings } from "./settings";
 import { saveSettings } from "./settings";
 import { cn } from "@/lib/utils";
@@ -61,7 +66,20 @@ hljs.registerLanguage("diff", diff);
 hljs.registerLanguage("x86asm", x86asm);
 hljs.registerLanguage("ruby", ruby);
 hljs.registerLanguage("php", php);
+hljs.registerLanguage("yaml", yaml);
+hljs.registerLanguage("ini", ini);
+hljs.registerLanguage("dockerfile", dockerfile);
 hljs.registerLanguage("shell-session", shellSession);
+
+// When guessing, highlight.js mistakes too much JavaScript for Kotlin or Swift.
+hljs.registerLanguage("kotlin", (api) => ({
+  ...kotlin(api),
+  disableAutodetect: true,
+}));
+hljs.registerLanguage("swift", (api) => ({
+  ...swift(api),
+  disableAutodetect: true,
+}));
 
 hljs.registerAliases("shell", { languageName: "bash" });
 hljs.registerAliases("python3", { languageName: "python" });
