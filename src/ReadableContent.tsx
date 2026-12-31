@@ -27,6 +27,7 @@ import diff from "highlight.js/lib/languages/diff";
 import x86asm from "highlight.js/lib/languages/x86asm";
 import ruby from "highlight.js/lib/languages/ruby";
 import php from "highlight.js/lib/languages/php";
+import shellSession from "highlight.js/lib/languages/shell";
 import type { ReadableSettings } from "./settings";
 import { saveSettings } from "./settings";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,9 @@ hljs.registerLanguage("diff", diff);
 hljs.registerLanguage("x86asm", x86asm);
 hljs.registerLanguage("ruby", ruby);
 hljs.registerLanguage("php", php);
+hljs.registerLanguage("shell-session", shellSession);
 
+hljs.registerAliases("shell", { languageName: "bash" });
 hljs.registerAliases("python3", { languageName: "python" });
 hljs.registerAliases(["markup", "html-basic"], { languageName: "xml" });
 

@@ -287,6 +287,10 @@ const labelledCode: Record<string, [html: string, comment: string]> = {
     `<div class="sp-code-editor"><pre class="sp-cm sp-pristine sp-css"><code># /* note */</code></pre></div>`,
     "/* note */",
   ],
+  "a shell label": [
+    `<pre><code class="language-shell"># note</code></pre>`,
+    "# note",
+  ],
 };
 
 for (const [label, [html, comment]] of Object.entries(labelledCode)) {
