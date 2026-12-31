@@ -410,6 +410,25 @@ test("links in preformatted text keep working", async ({ page, extension }) => {
   await expect(page).toHaveURL("http://one.test/next");
 });
 
+test("code uses the GitHub theme that matches the reader's", async ({
+  page,
+  extension,
+}) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await openWithCode(
+    page,
+    extension,
+    `<pre><code class="language-js">const a = 1;</code></pre>`,
+  );
+  const code = reader(page).locator("pre code");
+  const keyword = code.locator(".hljs-keyword");
+  await expect(keyword).toHaveCSS("color", "rgb(215, 58, 73)");
+  await reader(page).getByRole("radio", { name: "Dark theme" }).click();
+  await expect(keyword).toHaveCSS("color", "rgb(255, 123, 114)");
+  await expect(code).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  await expect(code).toHaveCSS("padding", "0px");
+});
+
 test("the font size shortcut works after clicking the article", async ({
   page,
   extension,
