@@ -92,7 +92,8 @@ function languageLabel(element: Element): string | undefined {
 }
 
 // Elements that sites use to lay out the lines of a code block.
-const CODE_LAYOUT = "div, ol, ul, li, table, thead, tbody, tfoot, tr, th, td";
+const CODE_LAYOUT =
+  "pre, div, ol, ul, li, table, thead, tbody, tfoot, tr, th, td";
 
 /**
  * Highlighting keeps only the text of a block, and Readability strips the
@@ -101,7 +102,7 @@ const CODE_LAYOUT = "div, ol, ul, li, table, thead, tbody, tfoot, tr, th, td";
  */
 function normalizeCodeBlocks(doc: Document): void {
   for (const pre of doc.querySelectorAll("pre")) {
-    removeButtons(pre);
+    removeClutter(pre);
     for (const br of pre.querySelectorAll("br")) br.replaceWith("\n");
 
     if (!pre.querySelector("code")) {
@@ -153,14 +154,17 @@ function takeContents(element: Element): DocumentFragment {
   return contents;
 }
 
+// Buttons, and the line numbers of Chroma (Hugo) and Rouge (Jekyll).
+const CODE_CLUTTER = "button, .chroma .ln, .lineno";
+
 /**
  * Readability removes buttons as well, but by then their labels would be part
  * of the code.
  */
-function removeButtons(pre: Element): void {
-  for (const button of pre.querySelectorAll("button")) {
-    let parent = button.parentElement;
-    button.remove();
+function removeClutter(pre: Element): void {
+  for (const clutter of pre.querySelectorAll(CODE_CLUTTER)) {
+    let parent = clutter.parentElement;
+    clutter.remove();
     // An empty toolbar would look like a blank line.
     while (parent && isEmptyLayout(parent)) {
       const toolbar = parent;
