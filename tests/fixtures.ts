@@ -96,6 +96,26 @@ export const test = base.extend<{
 
 export { expect };
 
+export const reader = (page: Page) =>
+  page.getByRole("dialog", { name: "Readable article view" });
+
+export async function expectOpen(page: Page) {
+  await expect(reader(page)).toContainText("A long enough sentence");
+}
+
+export async function openWithCode(
+  page: Page,
+  extension: Extension,
+  html: string,
+) {
+  await page.goto("http://one.test/");
+  await page.evaluate((code) => {
+    document.querySelector("article")!.insertAdjacentHTML("beforeend", code);
+  }, html);
+  await extension.clickIcon(page);
+  await expectOpen(page);
+}
+
 /** A click before the worker has added its listeners is silently lost. */
 function listening(worker: Worker): Promise<void> {
   return worker.evaluate(async () => {

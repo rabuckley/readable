@@ -268,18 +268,17 @@ const ReadableContent: FC<ReadableContentProps> = ({
     const container = document.createElement("div");
     container.innerHTML = content;
 
-    container.querySelectorAll("pre code").forEach((block) => {
-      const el = block as HTMLElement;
+    for (const el of container.querySelectorAll<HTMLElement>("pre code")) {
+      const { language } = el.dataset;
+      const text = el.textContent;
+      if (language && !hljs.getLanguage(language)) continue;
 
-      // Restore the language class from the data attribute we stashed
-      // before Readability stripped CSS classes. This gives highlight.js
-      // a deterministic language hint instead of relying on auto-detection.
-      if (el.dataset.language) {
-        el.classList.add(`language-${el.dataset.language}`);
-      }
-
-      hljs.highlightElement(el);
-    });
+      const { value } = language
+        ? hljs.highlight(text, { language })
+        : hljs.highlightAuto(text);
+      el.innerHTML = value;
+      el.classList.add("hljs");
+    }
 
     return container.innerHTML;
   }, [content]);

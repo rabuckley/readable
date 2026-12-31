@@ -1,12 +1,12 @@
 import type { BrowserContext, Locator, Page } from "@playwright/test";
-import { expect, test, type Extension } from "./fixtures";
-
-const reader = (page: Page) =>
-  page.getByRole("dialog", { name: "Readable article view" });
-
-async function expectOpen(page: Page) {
-  await expect(reader(page)).toContainText("A long enough sentence");
-}
+import {
+  expect,
+  expectOpen,
+  openWithCode,
+  reader,
+  test,
+  type Extension,
+} from "./fixtures";
 
 /**
  * The container is in the page from the moment the reader starts to open, so its
@@ -242,6 +242,18 @@ test("Escape closes the reader even if the page cancels the key", async ({
   await expectOpen(page);
   await page.keyboard.press("Escape");
   await expectClosed(page);
+});
+
+test("code labelled C++ is not highlighted as C", async ({
+  page,
+  extension,
+}) => {
+  await openWithCode(
+    page,
+    extension,
+    `<pre><code class="language-c++">using a;</code></pre>`,
+  );
+  await expect(reader(page).locator("pre .hljs-keyword")).toHaveText("using");
 });
 
 test("the font size shortcut works after clicking the article", async ({
