@@ -1,0 +1,16 @@
+<!-- https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Array/map -->
+<mdn-code-example class="brush: js notranslate"><template shadowrootmode="open"><!---->
+      <div class="code-example">
+        <div class="example-header">
+          <span class="language-name"><!--?lit$815752608$-->js</span>
+          <mdn-copy-button variant="secondary"></mdn-copy-button>
+          <!--?lit$815752608$-->
+        </div>
+        <pre class="brush: js notranslate"><code><!--?lit$815752608$--><span class="token keyword">const</span> numbers <span class="token operator">=</span> <span class="token punctuation">[</span><span class="token number">1</span><span class="token punctuation">,</span> <span class="token number">4</span><span class="token punctuation">,</span> <span class="token number">9</span><span class="token punctuation">]</span><span class="token punctuation">;</span>
+<span class="token keyword">const</span> roots <span class="token operator">=</span> numbers<span class="token punctuation">.</span><span class="token function">map</span><span class="token punctuation">(</span><span class="token punctuation">(</span><span class="token parameter">num</span><span class="token punctuation">)</span> <span class="token operator">=&gt;</span> Math<span class="token punctuation">.</span><span class="token function">sqrt</span><span class="token punctuation">(</span>num<span class="token punctuation">)</span><span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+<span class="token comment">// roots is now     [1, 2, 3]</span>
+<span class="token comment">// numbers is still [1, 4, 9]</span>
+</code></pre>
+      </div>
+    </template></mdn-code-example>

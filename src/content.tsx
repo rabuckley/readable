@@ -50,6 +50,20 @@ browserAPI.runtime.onMessage.addListener((message: { action: string }) => {
 
 const STYLESHEET_TIMEOUT_MS = 5_000;
 
+/**
+ * Cloning a page leaves out its shadow roots, where sites such as MDN keep their
+ * code. The clone must not have been changed yet, so that its elements line up
+ * with the page's.
+ */
+function copyShadowCode(page: Document, clone: Document): void {
+  const cloned = clone.querySelectorAll("*");
+  page.querySelectorAll("*").forEach((element, index) => {
+    for (const pre of element.shadowRoot?.querySelectorAll("pre") ?? []) {
+      cloned[index].append(pre.cloneNode(true));
+    }
+  });
+}
+
 const LANGUAGE_CLASSES = [
   /(?:^|\s)language-([\w+#-]+)/,
   /(?:^|\s)highlight-(?:source|text)-([\w+#-]+)/,
@@ -357,6 +371,7 @@ async function createReadableView() {
  */
 function parseArticle() {
   const documentClone = document.cloneNode(true) as Document;
+  copyShadowCode(document, documentClone);
   normalizeCodeBlocks(documentClone);
   const reader = new Readability(documentClone);
   return reader.parse();

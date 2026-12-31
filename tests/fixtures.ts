@@ -110,7 +110,10 @@ export async function openWithCode(
 ) {
   await page.goto("http://one.test/");
   await page.evaluate((code) => {
-    document.querySelector("article")!.insertAdjacentHTML("beforeend", code);
+    const block = document.createElement("div");
+    // Unlike innerHTML, this creates the shadow roots in the markup.
+    block.setHTMLUnsafe(code);
+    document.querySelector("article")!.append(...block.childNodes);
   }, html);
   await extension.clickIcon(page);
   await expectOpen(page);
