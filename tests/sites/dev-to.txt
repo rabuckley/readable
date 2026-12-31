@@ -1,0 +1,9 @@
+class UserComponent {
+  name!: string;
+
+  greet() {
+    return this.name.toUpperCase();
+  }
+}
+
+new UserComponent().greet(); // Runtime error!

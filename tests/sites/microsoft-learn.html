@@ -1,0 +1,12 @@
+<!-- https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/statements/iteration-statements -->
+<pre class="inner-focus" role="group" aria-label="Horizontally scrollable code" tabindex="0" data-language="csharp"><code class="lang-csharp"><span><span class="hljs-built_in">int</span> i;
+<span class="hljs-built_in">int</span> j = <span class="hljs-number">3</span>;
+<span class="hljs-keyword">for</span> (i = <span class="hljs-number">0</span>, Console.WriteLine(<span class="hljs-string">$"Start: i=<span class="hljs-subst">{i}</span>, j=<span class="hljs-subst">{j}</span>"</span>); i &lt; j; i++, j--, Console.WriteLine(<span class="hljs-string">$"Step: i=<span class="hljs-subst">{i}</span>, j=<span class="hljs-subst">{j}</span>"</span>))
+{
+    <span class="hljs-comment">//...</span>
+}
+<span class="hljs-comment">// Output:</span>
+<span class="hljs-comment">// Start: i=0, j=3</span>
+<span class="hljs-comment">// Step: i=1, j=2</span>
+<span class="hljs-comment">// Step: i=2, j=1</span>
+</span></code></pre>

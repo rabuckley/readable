@@ -1,0 +1,14 @@
+<!-- https://developer.wordpress.org/reference/functions/add_action/ -->
+<div class="wporg-developer-code-block"><div class="wp-code-block-button-container"><span><div class="wp-block-button is-style-outline is-small"><a href="#" class="wp-block-button__link wp-element-button has-background">Copy</a></div></span></div><pre class="wp-block-code line-numbers language-php" tabindex="0"><code lang="php" class="language-php"><span class="token php language-php"><span class="token comment">/**
+ * Send email to my friends.
+ *
+ * @param int $post_id Post ID.
+ * @return int Post ID.
+ */</span>
+<span class="token keyword">function</span> <span class="token function-definition function">wpdocs_email_friends</span><span class="token punctuation">(</span> <span class="token variable">$post_id</span> <span class="token punctuation">)</span> <span class="token punctuation">{</span>
+	<span class="token variable">$friends</span> <span class="token operator">=</span> <span class="token string single-quoted-string">'bob@example.org, susie@example.org'</span><span class="token punctuation">;</span>
+	<span class="token function">wp_mail</span><span class="token punctuation">(</span> <span class="token variable">$friends</span><span class="token punctuation">,</span> <span class="token string double-quoted-string">"sally's blog updated"</span><span class="token punctuation">,</span> <span class="token string single-quoted-string">'I just put something on my blog: http://blog.example.com'</span> <span class="token punctuation">)</span><span class="token punctuation">;</span>
+
+	<span class="token keyword">return</span> <span class="token variable">$post_id</span><span class="token punctuation">;</span>
+<span class="token punctuation">}</span>
+<span class="token function">add_action</span><span class="token punctuation">(</span> <span class="token string single-quoted-string">'publish_post'</span><span class="token punctuation">,</span> <span class="token string single-quoted-string">'wpdocs_email_friends'</span> <span class="token punctuation">)</span><span class="token punctuation">;</span></span><span aria-hidden="true" class="line-numbers-rows"><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span></span></code></pre></div>
