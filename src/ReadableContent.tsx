@@ -61,6 +61,9 @@ hljs.registerLanguage("x86asm", x86asm);
 hljs.registerLanguage("ruby", ruby);
 hljs.registerLanguage("php", php);
 
+hljs.registerAliases("python3", { languageName: "python" });
+hljs.registerAliases(["markup", "html-basic"], { languageName: "xml" });
+
 // Guessing tries every language, which takes about 0.2 s for this much text and
 // would freeze the page for seconds on a large log.
 const MAX_GUESS_LENGTH = 50_000;

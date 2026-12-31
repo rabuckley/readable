@@ -244,6 +244,61 @@ test("Escape closes the reader even if the page cancels the key", async ({
   await expectClosed(page);
 });
 
+// A guess would not find the SQL and CSS comments, so those cases fail if the
+// reader ignores the label.
+const labelledCode: Record<string, [html: string, comment: string]> = {
+  "a class on <code>": [
+    `<pre><code class="language-sql">note -- note</code></pre>`,
+    "-- note",
+  ],
+  "a class on <pre>": [
+    `<pre class="lang-sql"><code>note -- note</code></pre>`,
+    "-- note",
+  ],
+  "a class between <pre> and <code>": [
+    `<pre><div class="language-sql"><code>note -- note</code></div></pre>`,
+    "-- note",
+  ],
+  "a short class between <pre> and <code>": [
+    `<pre><div class="lang-sql"><code>note -- note</code></div></pre>`,
+    "-- note",
+  ],
+  "a data attribute": [
+    `<pre data-lang="sql"><code>note -- note</code></pre>`,
+    "-- note",
+  ],
+  Jekyll: [
+    `<div class="language-sql highlighter-rouge"><div class="highlight"><pre class="highlight"><code>note -- note</code></pre></div></div>`,
+    "-- note",
+  ],
+  GitHub: [
+    `<div class="highlight highlight-source-sql"><pre>note -- note</pre></div>`,
+    "-- note",
+  ],
+  Sphinx: [
+    `<div class="highlight-sql notranslate"><div class="highlight"><pre>note -- note</pre></div></div>`,
+    "-- note",
+  ],
+  MDN: [
+    `<div class="code-example"><pre class="brush: sql notranslate"><code>note -- note</code></pre></div>`,
+    "-- note",
+  ],
+  Sandpack: [
+    `<div class="sp-code-editor"><pre class="sp-cm sp-pristine sp-css"><code># /* note */</code></pre></div>`,
+    "/* note */",
+  ],
+};
+
+for (const [label, [html, comment]] of Object.entries(labelledCode)) {
+  test(`code is highlighted in the language given by ${label}`, async ({
+    page,
+    extension,
+  }) => {
+    await openWithCode(page, extension, html);
+    await expect(reader(page).locator("pre .hljs-comment")).toHaveText(comment);
+  });
+}
+
 test("code labelled C++ is not highlighted as C", async ({
   page,
   extension,
@@ -254,6 +309,19 @@ test("code labelled C++ is not highlighted as C", async ({
     `<pre><code class="language-c++">using a;</code></pre>`,
   );
   await expect(reader(page).locator("pre .hljs-keyword")).toHaveText("using");
+});
+
+test("code in a language the reader does not know is left plain", async ({
+  page,
+  extension,
+}) => {
+  await openWithCode(
+    page,
+    extension,
+    `<pre data-language="Plain Text"><code>const a = 1;</code></pre>`,
+  );
+  await expect(reader(page).locator("pre")).toHaveText("const a = 1;");
+  await expect(reader(page).locator("pre span")).toHaveCount(0);
 });
 
 test("code without a label or a <code> element is highlighted", async ({
@@ -283,6 +351,31 @@ test("a diagram in a <pre> is kept", async ({ page, extension }) => {
     `<pre class="mermaid"><svg viewBox="0 0 80 40"><rect width="80" height="40"></rect><text y="20">Start</text></svg></pre>`,
   );
   await expect(reader(page).locator("pre svg rect")).toBeVisible();
+});
+
+test("a label for the language of the prose is not taken for the code's", async ({
+  page,
+  extension,
+}) => {
+  await openWithCode(
+    page,
+    extension,
+    `<div class="lang-en" data-lang="en"><pre>const a = "text";</pre></div>`,
+  );
+  await expect(reader(page).locator("pre .hljs-keyword")).toHaveText("const");
+});
+
+test("a wrapper's label for a language the reader does not know is respected", async ({
+  page,
+  extension,
+}) => {
+  await openWithCode(
+    page,
+    extension,
+    `<div class="language-haskell"><pre><code>const a = "text";</code></pre></div>`,
+  );
+  await expect(reader(page).locator("pre")).toHaveText('const a = "text";');
+  await expect(reader(page).locator("pre span")).toHaveCount(0);
 });
 
 test("a huge log is left plain rather than guessed at", async ({

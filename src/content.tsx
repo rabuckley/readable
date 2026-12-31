@@ -50,10 +50,32 @@ browserAPI.runtime.onMessage.addListener((message: { action: string }) => {
 
 const STYLESHEET_TIMEOUT_MS = 5_000;
 
-// Matches `language-*` and `lang-*` class tokens used by highlight.js, Prism,
-// and similar syntax highlighters. Readability strips all CSS classes, so we
-// stash the language in a data attribute before parsing.
-const LANGUAGE_CLASS_RE = /\blang(?:uage)?-([\w+#-]+)/;
+const LANGUAGE_CLASSES = [
+  /(?:^|\s)language-([\w+#-]+)/,
+  /(?:^|\s)highlight-(?:source|text)-([\w+#-]+)/,
+  // Sphinx writes "default" when the author gives no language.
+  /(?:^|\s)highlight-(?!default\s)([\w+#-]+) notranslate/,
+  /(?:^|\s)brush:\s*([\w+#-]+)/,
+  /(?:^|\s)sp-(javascript|typescript|html|css)(?:\s|$)/,
+];
+
+function languageLabel(element: Element): string | undefined {
+  const attribute = element.getAttribute("data-language");
+  if (attribute) return attribute;
+
+  for (const pattern of LANGUAGE_CLASSES) {
+    const match = pattern.exec(element.className);
+    if (match) return match[1];
+  }
+
+  // On an element around the block, "lang" usually means a human language.
+  if (element.closest("pre")) {
+    return (
+      element.getAttribute("data-lang") ||
+      /(?:^|\s)lang-([\w+#-]+)/.exec(element.className)?.[1]
+    );
+  }
+}
 
 // Elements that sites use to lay out the lines of a code block.
 const CODE_LAYOUT = "div, ol, ul, li, table, thead, tbody, tfoot, tr, th, td";
@@ -79,12 +101,28 @@ function normalizeCodeBlocks(doc: Document): void {
       }
     }
 
+    const wrappers: Element[] = [];
+    for (
+      let parent = pre.parentElement;
+      parent && wrappers.length < 2;
+      parent = parent.parentElement
+    ) {
+      // A label around several blocks may not describe this one.
+      if (parent.querySelectorAll("pre").length > 1) break;
+      wrappers.push(parent);
+    }
+
     for (const code of pre.querySelectorAll("code")) {
-      const match =
-        LANGUAGE_CLASS_RE.exec(code.className) ??
-        LANGUAGE_CLASS_RE.exec(code.parentElement?.className ?? "");
-      if (match) {
-        code.setAttribute("data-language", match[1]);
+      const labelled: Element[] = [code];
+      while (labelled.at(-1) !== pre) {
+        labelled.push(labelled.at(-1)!.parentElement!);
+      }
+
+      for (const element of [...labelled, ...wrappers]) {
+        const language = languageLabel(element);
+        if (!language) continue;
+        code.setAttribute("data-language", language);
+        break;
       }
     }
   }
