@@ -256,6 +256,55 @@ test("code labelled C++ is not highlighted as C", async ({
   await expect(reader(page).locator("pre .hljs-keyword")).toHaveText("using");
 });
 
+test("code without a label or a <code> element is highlighted", async ({
+  page,
+  extension,
+}) => {
+  await openWithCode(page, extension, `<pre>const a = "text";</pre>`);
+  await expect(reader(page).locator("pre .hljs-keyword")).toHaveText("const");
+});
+
+test("formatting in preformatted text is kept", async ({ page, extension }) => {
+  await openWithCode(
+    page,
+    extension,
+    `<pre><b>ls</b> [<u>file</u>] <span class="comment">lists files</span></pre>`,
+  );
+  const text = reader(page).locator("pre");
+  await expect(text).toHaveText("ls [file] lists files");
+  await expect(text.locator("b")).toHaveText("ls");
+  await expect(text.locator("u")).toHaveText("file");
+});
+
+test("a diagram in a <pre> is kept", async ({ page, extension }) => {
+  await openWithCode(
+    page,
+    extension,
+    `<pre class="mermaid"><svg viewBox="0 0 80 40"><rect width="80" height="40"></rect><text y="20">Start</text></svg></pre>`,
+  );
+  await expect(reader(page).locator("pre svg rect")).toBeVisible();
+});
+
+test("a huge log is left plain rather than guessed at", async ({
+  page,
+  extension,
+}) => {
+  const log = 'INFO request path="/api/items" status=200\n'.repeat(2_500);
+  await openWithCode(page, extension, `<pre>${log}</pre>`);
+  await expect(reader(page).locator("pre")).toContainText("INFO request");
+  await expect(reader(page).locator("pre span")).toHaveCount(0);
+});
+
+test("links in preformatted text keep working", async ({ page, extension }) => {
+  await openWithCode(
+    page,
+    extension,
+    `<pre>See <a href="/next">section 2</a>.</pre>`,
+  );
+  await reader(page).getByRole("link", { name: "section 2" }).click();
+  await expect(page).toHaveURL("http://one.test/next");
+});
+
 test("the font size shortcut works after clicking the article", async ({
   page,
   extension,

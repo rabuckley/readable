@@ -55,23 +55,45 @@ const STYLESHEET_TIMEOUT_MS = 5_000;
 // stash the language in a data attribute before parsing.
 const LANGUAGE_CLASS_RE = /\blang(?:uage)?-([\w+#-]+)/;
 
+// Elements that sites use to lay out the lines of a code block.
+const CODE_LAYOUT = "div, ol, ul, li, table, thead, tbody, tfoot, tr, th, td";
+
 /**
- * Preserve syntax-highlighting language hints that would otherwise be lost
- * when Readability strips CSS classes. For each `<code>` element, extract
- * the language identifier from `language-*` / `lang-*` classes (checking
- * the element itself then its parent, since sites vary) and store it as
- * `data-language`. Both Readability and DOMPurify leave data attributes
- * intact, so the reader can pass the language to highlight.js.
+ * Readability strips the classes that hold language labels, so copy the labels
+ * to `data-language` first.
  */
-function preserveLanguageHints(doc: Document): void {
-  for (const code of doc.querySelectorAll("code")) {
-    const match =
-      LANGUAGE_CLASS_RE.exec(code.className) ??
-      LANGUAGE_CLASS_RE.exec(code.parentElement?.className ?? "");
-    if (match) {
-      code.setAttribute("data-language", match[1]);
+function normalizeCodeBlocks(doc: Document): void {
+  for (const pre of doc.querySelectorAll("pre")) {
+    if (!pre.querySelector("code")) {
+      const code = doc.createElement("code");
+      // Links, images and formatting would not survive highlighting. Wrap them
+      // even so, because Readability removes elements outside a <code> whose
+      // class looks like clutter, such as "comment".
+      const isPlain =
+        pre.querySelector(`:not(span, br, button, ${CODE_LAYOUT})`) !== null;
+      code.append(takeContents(pre));
+      pre.append(code);
+      if (isPlain) {
+        code.setAttribute("data-language", "plaintext");
+        continue;
+      }
+    }
+
+    for (const code of pre.querySelectorAll("code")) {
+      const match =
+        LANGUAGE_CLASS_RE.exec(code.className) ??
+        LANGUAGE_CLASS_RE.exec(code.parentElement?.className ?? "");
+      if (match) {
+        code.setAttribute("data-language", match[1]);
+      }
     }
   }
+}
+
+function takeContents(element: Element): DocumentFragment {
+  const contents = element.ownerDocument.createDocumentFragment();
+  while (element.firstChild) contents.append(element.firstChild);
+  return contents;
 }
 
 /**
@@ -220,7 +242,7 @@ async function createReadableView() {
  */
 function parseArticle() {
   const documentClone = document.cloneNode(true) as Document;
-  preserveLanguageHints(documentClone);
+  normalizeCodeBlocks(documentClone);
   const reader = new Readability(documentClone);
   return reader.parse();
 }

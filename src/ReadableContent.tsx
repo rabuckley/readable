@@ -61,6 +61,10 @@ hljs.registerLanguage("x86asm", x86asm);
 hljs.registerLanguage("ruby", ruby);
 hljs.registerLanguage("php", php);
 
+// Guessing tries every language, which takes about 0.2 s for this much text and
+// would freeze the page for seconds on a large log.
+const MAX_GUESS_LENGTH = 50_000;
+
 // Reading Time
 
 const WORDS_PER_MINUTE = 238;
@@ -271,7 +275,10 @@ const ReadableContent: FC<ReadableContentProps> = ({
     for (const el of container.querySelectorAll<HTMLElement>("pre code")) {
       const { language } = el.dataset;
       const text = el.textContent;
-      if (language && !hljs.getLanguage(language)) continue;
+      const canHighlight = language
+        ? hljs.getLanguage(language)
+        : text.length <= MAX_GUESS_LENGTH;
+      if (!canHighlight) continue;
 
       const { value } = language
         ? hljs.highlight(text, { language })
